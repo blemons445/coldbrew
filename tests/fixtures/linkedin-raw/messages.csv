@@ -1,0 +1,11 @@
+﻿CONVERSATION ID,CONVERSATION TITLE,FROM,SENDER PROFILE URL,TO,RECIPIENT PROFILE URLS,DATE,SUBJECT,CONTENT,FOLDER,ATTACHMENTS,IS MESSAGE DRAFT
+2-AAA==,,Alex Student,https://www.linkedin.com/in/alex-student-12ab34,"Jane Doe, MBA",https://www.linkedin.com/in/janedoe,2026-09-01 15:02:11 UTC,,"<p>Hi Jane, you said reps who ask &#x201C;why&#x201D; ramp faster. I&#39;m a junior at A&amp;M. Could I ask 2 quick questions?</p>",INBOX,,No
+2-AAA==,,"Jane Doe, MBA",https://www.linkedin.com/in/janedoe,Alex Student,https://www.linkedin.com/in/alex-student-12ab34,2026-09-03 10:00:00 UTC,,,INBOX,https://www.linkedin.com/dms/abc,No
+2-SPN==,Sponsored Conversation,Acme Corp,https://www.linkedin.com/company/acme,Alex Student,https://www.linkedin.com/in/alex-student-12ab34,2026-09-04 10:00:00 UTC,Grow your pipeline,Buy our thing,INBOX,,No
+2-CMP==,,Initech,https://www.linkedin.com/company/initech,Alex Student,https://www.linkedin.com/in/alex-student-12ab34,2026-09-05 10:00:00 UTC,,Thanks for following,INBOX,,No
+2-SPM==,,Spammy Guy,https://www.linkedin.com/in/spammy,Alex Student,https://www.linkedin.com/in/alex-student-12ab34,2026-09-06 10:00:00 UTC,,crypto,SPAM,,No
+2-DRF==,,Alex Student,https://www.linkedin.com/in/alex-student-12ab34,Pat Lee,https://www.linkedin.com/in/patlee,2026-09-07 10:00:00 UTC,,unfinished draft,DRAFT,,Yes
+2-INV==,,Alex Student,https://www.linkedin.com/in/alex-student-12ab34,Lee Wong,https://www.linkedin.com/in/leewong,2026-10-01 21:05:00 UTC,,"Lee, you said Initech hires BDRs from campus sales clubs. I run ours at A&M. Open to connecting?",INBOX,,No
+2-INV==,,Lee Wong,https://www.linkedin.com/in/leewong,Alex Student,https://www.linkedin.com/in/alex-student-12ab34,2026-10-02 08:00:00 UTC,,Happy to connect! What do you want to know?,INBOX,,No
+2-NOR==,,Alex Student,https://www.linkedin.com/in/alex-student-12ab34,Sam Ortiz,https://www.linkedin.com/in/samortiz,2026-08-01 12:00:00 UTC,,"Hi Sam, saw you moved from SDR to AE in 14 months at Tanium. What helped most?",INBOX,,No
+2-GRP==,Sales club,Alex Student,https://www.linkedin.com/in/alex-student-12ab34,"Kim Ray, Bo Fox",https://www.linkedin.com/in/kimray https://www.linkedin.com/in/bofox,2026-08-02 12:00:00 UTC,,hey team,INBOX,,No

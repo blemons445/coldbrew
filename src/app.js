@@ -656,7 +656,7 @@ $('#importLinkedIn').addEventListener('change', async (e) => {
   try {
     liFiles = {};
     for (const f of files) {
-      if (/\.zip$/i.test(f.name) || f.type === 'application/zip') Object.assign(liFiles, await readZip(await f.arrayBuffer(), /(messages|connections|invitations)\.csv$/i));
+      if (/\.zip$/i.test(f.name) || f.type === 'application/zip') Object.assign(liFiles, await readZip(await f.arrayBuffer(), /(messages|connections|invitations|profile)\.csv$/i));
       else liFiles[f.name] = await f.text();
     }
     if (!Object.keys(liFiles).some((k) => /messages|invitations/i.test(k))) { toast('No messages.csv or Invitations.csv in there. Use the full LinkedIn export.'); liFiles = null; return; }
@@ -678,6 +678,7 @@ function renderLinkedInPreview(me) {
       <li><b>${s.contacts}</b> people you've had a back-and-forth with, for your Network${newPeople < s.contacts ? ` (${newPeople} new)` : ''}</li>
       ${s.groupSkipped ? `<li class="muted">${s.groupSkipped} group chat${s.groupSkipped === 1 ? '' : 's'} skipped</li>` : ''}
       ${s.inboundSkipped ? `<li class="muted">${s.inboundSkipped} conversation${s.inboundSkipped === 1 ? '' : 's'} someone else started that you never answered, skipped</li>` : ''}
+      ${s.junk ? `<li class="muted">${s.junk} ads, company pages and spam messages, skipped</li>` : ''}
     </ul>
     <label class="small">This is you <select id="liMe">${liParsed.meCandidates.map((n) => `<option ${n === liParsed.me ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></label>
     <p class="small muted" style="margin:6px 0">${fresh.length} new log entr${fresh.length === 1 ? 'y' : 'ies'} after skipping ones you already logged. Each one gets graded so Insights can compare what got replies.</p>
