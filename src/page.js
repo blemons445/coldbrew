@@ -1,0 +1,177 @@
+// Functions injected into the current tab (Gmail, LinkedIn, or any page).
+// Each must be self-contained: executeScript serializes them on their own.
+
+export function grabFromPage() {
+  const out = { ok: false, host: location.hostname, subject: '', body: '', name: '', company: '', role: '', channel: null, source: '' };
+  const act = document.activeElement;
+  const textOf = (el) => ((el && (el.value ?? el.innerText)) || '').trim();
+  const pickActive = (els) => els.find((x) => x === act || x.contains(act)) || els[els.length - 1];
+  const freeMail = /^(gmail|googlemail|yahoo|outlook|hotmail|icloud|me|aol|proton|protonmail|live|msn)\./i;
+
+  if (/mail\.google\.com$/.test(location.hostname)) {
+    const bodies = [...document.querySelectorAll('div[aria-label="Message Body"][contenteditable="true"], div[g_editable="true"][contenteditable="true"]')];
+    const b = pickActive(bodies);
+    if (b) {
+      out.body = b.innerText.replace(/\n{3,}/g, '\n\n').trim();
+      out.channel = 'email';
+      out.source = 'Gmail draft';
+      let box = b.parentElement;
+      while (box && !box.querySelector('input[name="subjectbox"]')) box = box.parentElement;
+      const scope = box || document;
+      const subj = scope.querySelector('input[name="subjectbox"]');
+      if (subj) out.subject = subj.value.trim();
+      const chip = scope.querySelector('[email][name], div[data-hovercard-id*="@"]');
+      if (chip) {
+        out.name = chip.getAttribute('name') || chip.getAttribute('data-name') || '';
+        const email = chip.getAttribute('email') || chip.getAttribute('data-hovercard-id') || '';
+        const domain = email.split('@')[1] || '';
+        if (domain && !freeMail.test(domain) && !/\.edu$/.test(domain)) {
+          const core = domain.split('.').slice(-2, -1)[0] || '';
+          out.company = core.charAt(0).toUpperCase() + core.slice(1);
+        }
+      }
+    }
+  } else if (/(^|\.)linkedin\.com$/.test(location.hostname)) {
+    const note = document.querySelector('textarea#custom-message, textarea[name="message"]');
+    const msgs = [...document.querySelectorAll('.msg-form__contenteditable[contenteditable="true"], div[role="textbox"][contenteditable="true"]')];
+    if (note && (note.offsetParent || note === act)) {
+      out.body = note.value.trim(); out.channel = 'linkedin_note'; out.source = 'LinkedIn connection note';
+    } else if (msgs.length) {
+      out.body = textOf(pickActive(msgs)); out.channel = 'linkedin_msg'; out.source = 'LinkedIn message';
+      const subj = document.querySelector('input[name="subject"]');
+      if (subj) out.subject = subj.value.trim();
+    }
+    const h1 = document.querySelector('main h1');
+    if (h1) out.name = h1.innerText.trim();
+    const headline = document.querySelector('main .text-body-medium.break-words');
+    if (headline) {
+      const hl = headline.innerText.trim();
+      out.role = hl.split(/\s+(?:at|@)\s+|\s*\|\s*/)[0].slice(0, 80);
+      const at = hl.match(/\b(?:at|@)\s+([A-Z][\w&.\- ]{1,40})/);
+      if (at) out.company = at[1].trim();
+    }
+    if (!out.name) {
+      const thread = document.querySelector('.msg-entity-lockup__entity-title, .msg-overlay-bubble-header__title');
+      if (thread) out.name = thread.innerText.trim();
+    }
+  }
+
+  if (!out.body) {
+    const sel = String(window.getSelection() || '').trim();
+    if (sel) { out.body = sel; out.source = 'Selected text'; }
+  }
+  if (!out.body && act && (act.tagName === 'TEXTAREA' || act.isContentEditable)) {
+    out.body = textOf(act); out.source = 'Focused text box';
+  }
+  out.ok = !!out.body;
+  return out;
+}
+
+export function insertIntoPage(subject, body) {
+  const act = document.activeElement;
+  const pickActive = (els) => els.find((x) => x === act || x.contains(act)) || els[els.length - 1];
+  const setValue = (el, v) => {
+    const proto = el.tagName === 'TEXTAREA' ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+    Object.getOwnPropertyDescriptor(proto, 'value').set.call(el, v);
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+    el.dispatchEvent(new Event('change', { bubbles: true }));
+  };
+  const setEditable = (el, v) => {
+    el.focus();
+    const range = document.createRange();
+    range.selectNodeContents(el);
+    const sel = window.getSelection();
+    sel.removeAllRanges(); sel.addRange(range);
+    if (!document.execCommand('insertText', false, v)) el.innerText = v;
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+  };
+
+  if (/mail\.google\.com$/.test(location.hostname)) {
+    const bodies = [...document.querySelectorAll('div[aria-label="Message Body"][contenteditable="true"], div[g_editable="true"][contenteditable="true"]')];
+    const b = pickActive(bodies);
+    if (!b) return { ok: false, reason: 'Open a Gmail compose window first.' };
+    let box = b.parentElement;
+    while (box && !box.querySelector('input[name="subjectbox"]')) box = box.parentElement;
+    const subj = (box || document).querySelector('input[name="subjectbox"]');
+    if (subj && subject) setValue(subj, subject);
+    setEditable(b, body);
+    return { ok: true, where: 'Gmail draft' };
+  }
+  if (/(^|\.)linkedin\.com$/.test(location.hostname)) {
+    const note = document.querySelector('textarea#custom-message, textarea[name="message"]');
+    if (note && note.offsetParent) { setValue(note, body); return { ok: true, where: 'LinkedIn note' }; }
+    const msgs = [...document.querySelectorAll('.msg-form__contenteditable[contenteditable="true"], div[role="textbox"][contenteditable="true"]')];
+    if (msgs.length) { setEditable(pickActive(msgs), body); return { ok: true, where: 'LinkedIn message' }; }
+    return { ok: false, reason: 'Open the LinkedIn note or message box first.' };
+  }
+  if (act && act.tagName === 'TEXTAREA') { setValue(act, body); return { ok: true, where: 'text box' }; }
+  if (act && act.isContentEditable) { setEditable(act, body); return { ok: true, where: 'text box' }; }
+  return { ok: false, reason: 'Click into the message box on the page first.' };
+}
+
+// Pull readable text about the person from the page you're on (a LinkedIn profile,
+// their activity feed, a post, a company news page). Selected text wins if there is any.
+export function grabResearch() {
+  const clean = (t) => (t || '').replace(/ /g, ' ').replace(/[ \t]+/g, ' ').replace(/\n\s*\n+/g, '\n').trim();
+  const sel = String(window.getSelection() || '').trim();
+  const title = document.title.replace(/\s*\|\s*LinkedIn\s*$/i, '').trim();
+  if (sel.length > 40) return { ok: true, label: 'Selection: ' + title, url: location.href, text: clean(sel).slice(0, 15000) };
+  let root = null;
+  if (/(^|\.)linkedin\.com$/.test(location.hostname)) {
+    root = document.querySelector('main') || document.querySelector('.scaffold-layout__main');
+  }
+  root = root || document.querySelector('article') || document.querySelector('main') || document.body;
+  // innerText (not a clone) keeps line breaks and skips hidden elements.
+  const text = clean(root.innerText || root.textContent)
+    .split('\n')
+    .filter((l) => l.length > 2 && !/^(follow|message|connect|more|show all|see more|like|comment|repost|send|\d+ (followers|connections|reactions|comments))$/i.test(l.trim()))
+    .join('\n');
+  return { ok: text.length > 40, label: title || location.hostname, url: location.href, text: text.slice(0, 15000) };
+}
+
+// What the drawer needs to know about the page you're on right now.
+export function pageContext() {
+  const host = /linkedin\.com$/.test(location.hostname) ? 'linkedin' : /mail\.google\.com$/.test(location.hostname) ? 'gmail' : 'other';
+  const out = { host, url: location.href, personKey: '', name: '', role: '', company: '', composer: null, isActivity: false };
+  if (host === 'linkedin') {
+    const m = location.pathname.match(/^\/in\/([^/]+)/);
+    if (m) {
+      out.personKey = 'li:' + decodeURIComponent(m[1]).toLowerCase();
+      out.isActivity = /\/recent-activity\//.test(location.pathname);
+      const h1 = document.querySelector('main h1');
+      if (h1) out.name = h1.innerText.trim();
+      const hl = document.querySelector('main .text-body-medium.break-words');
+      if (hl) {
+        const full = hl.innerText.trim();
+        const at = full.match(/\b(?:at|@)\s+([A-Z][\w&.\- ]{1,40})/);
+        if (at) out.company = at[1].trim();
+        out.role = full.split(/\s+(?:at|@)\s+|\s*\|\s*/)[0].slice(0, 80);
+      }
+    }
+    const note = document.querySelector('textarea#custom-message, textarea[name="message"]');
+    if (note && note.offsetParent) out.composer = 'linkedin_note';
+    else if (document.querySelector('.msg-form__contenteditable[contenteditable="true"]')) out.composer = 'linkedin_msg';
+    if (!out.name) {
+      const t = document.querySelector('.msg-entity-lockup__entity-title, .msg-overlay-bubble-header__title');
+      if (t) out.name = t.innerText.trim();
+    }
+  } else if (host === 'gmail') {
+    const body = [...document.querySelectorAll('div[aria-label="Message Body"][contenteditable="true"]')].pop();
+    if (body) {
+      out.composer = 'email';
+      let box = body.parentElement;
+      while (box && !box.querySelector('input[name="subjectbox"]')) box = box.parentElement;
+      const chip = (box || document).querySelector('[email][name]');
+      if (chip) {
+        out.personKey = 'mail:' + chip.getAttribute('email').toLowerCase();
+        out.name = chip.getAttribute('name') || '';
+        const domain = chip.getAttribute('email').split('@')[1] || '';
+        if (domain && !/^(gmail|googlemail|yahoo|outlook|hotmail|icloud|me|aol|proton|protonmail|live|msn)\./i.test(domain) && !/\.edu$/.test(domain)) {
+          const core = domain.split('.').slice(-2, -1)[0] || '';
+          out.company = core.charAt(0).toUpperCase() + core.slice(1);
+        }
+      }
+    }
+  }
+  return out;
+}

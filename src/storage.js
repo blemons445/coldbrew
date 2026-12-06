@@ -1,0 +1,47 @@
+// Thin wrapper over extension storage. Falls back to localStorage so the
+// page also works when opened as a plain file (handy for demos and tests).
+export const ext = globalThis.browser ?? globalThis.chrome;
+const hasExt = !!(ext && ext.storage && ext.storage.local);
+
+export async function get(key, fallback) {
+  try {
+    if (hasExt) {
+      const r = await ext.storage.local.get(key);
+      return r[key] ?? fallback;
+    }
+    const v = localStorage.getItem('cog:' + key);
+    return v ? JSON.parse(v) : fallback;
+  } catch { return fallback; }
+}
+
+export async function set(key, value) {
+  if (hasExt) return ext.storage.local.set({ [key]: value });
+  try { localStorage.setItem('cog:' + key, JSON.stringify(value)); } catch { /* private mode */ }
+}
+
+export const isExtension = hasExt && !!(ext.runtime && ext.runtime.id);
+
+export const DEFAULT_SETTINGS = {
+  mode: 'rules',            // rules | claude | ollama | hybrid
+  claudeKey: '',
+  claudeModel: 'claude-sonnet-5-5',
+  claudeEffort: 'low',
+  ollamaUrl: 'http://localhost:11434',
+  ollamaModel: '',
+  noteLimit: 300,
+  waitDays: 5,
+  about: '',
+  useInsights: true,
+  theme: 'auto',
+  claudeBudget: 5,
+  autoFacts: true,
+  showTab: true,
+  styles: ['funny', 'work'],
+};
+
+export async function getSettings() {
+  return { ...DEFAULT_SETTINGS, ...(await get('settings', {})) };
+}
+export const saveSettings = (s) => set('settings', s);
+export const getLog = () => get('log', []);
+export const saveLog = (l) => set('log', l);

@@ -1,0 +1,8 @@
+sent_at,channel,name,company,role,variant,subject,body,replied,status,notes
+2026-12-01,email,Sarah Lee,Tanium,SDR Manager,hook-first,sdr ramp question,"Hi Sarah,
+
+Saw your post about ramping new SDRs. I'm a junior at Texas A&M chasing SDR internships.
+
+Would you be open to a 15-minute call next week?
+
+Bruce",yes,positive,Example row. Delete before importing.

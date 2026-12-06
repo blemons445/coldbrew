@@ -1,0 +1,125 @@
+﻿id,channel,name,company,role,notes,subject,body,original_score,option_c_subject,option_c_rewrite,option_c_score
+1,email,Dana Ortiz,Northwind Security,SDR Manager,Posted on LinkedIn last week about hiring 6 SDRs for a new Austin team,Internship Opportunity Inquiry,"Dear Ms. Ortiz,
+
+I hope this email finds you well. My name is Bruce and I am a junior at Texas A&M University studying business. I am very passionate about sales and I am reaching out to inquire about any internship opportunities that may be available at Northwind Security. I have attached my resume for your review.
+
+I would love to set up a 30 minute call at your earliest convenience.
+
+Thank you for your time and consideration,
+Bruce",46,sdr team in austin,"Hi Dana,
+
+Saw your post about building a 6-person SDR team in Austin. That's a big ramp.
+
+I'm a junior at Texas A&M and just finished final rounds for a sales internship, so I've been studying how teams like yours onboard new reps.
+
+Are you planning to bring on any interns with that team? If so, I'd love 15 minutes to learn what you look for.
+
+Bruce",93
+2,email,Marcus Lee,Fabrikam Cloud,Account Executive,"Texas A&M alum, class of 2019, started as an SDR at Fabrikam and got promoted to AE in 2 years",Aggie question,"Hi Marcus,
+
+I saw you went from SDR to AE at Fabrikam in two years. I'm a junior at A&M trying to break into tech sales and I'd love to hear how you did it.
+
+Would you be open to a quick call?
+
+Thanks,
+Bruce",91,aggie sdr to ae,"Hi Marcus,
+
+Fellow Aggie here. I saw you went from SDR to AE at Fabrikam in two years, which is exactly the path I'm aiming for.
+
+I'm a junior at A&M recruiting for SDR internships. What's the one thing you did as an SDR that got you promoted fast?
+
+If it's easier to talk, would you be open to a 15-minute call next week?
+
+Bruce",100
+3,email,Priya Shah,Contoso Data,VP of Sales,Spoke on a panel about outbound in 2026 at a sales conference; Contoso just raised a Series C,Hello,"Hello Priya,
+
+I came across your profile and was really impressed by your career. I am a student at Texas A&M and I am very interested in sales and would like to learn more about Contoso Data and what you do. I think I would be a great fit for your team because I am hardworking, a self-starter, and a fast learner. I have led multiple student organizations and was recently in the final rounds for a sales internship at a cybersecurity company. I also have experience in customer service from my part-time job. Do you have any internships available? Would you be willing to refer me? Could we also schedule a call sometime this week?
+
+Best regards,
+Bruce",54,your outbound panel,"Hi Priya,
+
+I caught your panel on outbound in 2026, and congrats on Contoso's Series C.
+
+I'm a junior at Texas A&M and just made final rounds for a sales internship at a cybersecurity company. With the new funding, are you growing the SDR team this year?
+
+If so, I'd value any advice on what gets a student noticed by your team.
+
+Bruce",95
+4,linkedin_note,Tom Becker,Globex Software,BDR Team Lead,Writes LinkedIn posts every week about cold calling tips,,"Hi Tom, I'd love to connect and add you to my professional network. I'm a student interested in sales.",52,,"Hi Tom, your weekly cold calling tips have been a big part of my SDR prep. I'm a junior at Texas A&M recruiting for SDR internships. Would love to connect and keep learning from you.",66
+5,email,Rachel Kim,Initech,Sales Recruiter,Initech posted a Summer 2027 sales internship listing; she is the recruiter on the posting,Summer 2027 sales internship,"Hi Rachel,
+
+I saw you're the recruiter on Initech's Summer 2027 sales internship. I applied yesterday and wanted to put a face to the application.
+
+Quick background: I'm a junior at Texas A&M and I just finished final rounds for a sales internship at a cybersecurity company, so I've been deep in outbound prep.
+
+Is there anything you'd want to see from a candidate that the application doesn't capture?
+
+Bruce",88,summer 2027 sales internship,"Hi Rachel,
+
+I saw you're the recruiter on Initech's Summer 2027 sales internship. I applied yesterday and wanted to put a face to the application.
+
+I'm a junior at Texas A&M and just finished final rounds for a sales internship at a cybersecurity company, so I've been deep in outbound prep.
+
+Is there anything you'd want to see from a candidate that the application doesn't capture?
+
+Bruce",88
+6,linkedin_msg,Jordan Wells,Umbrella Labs,Director of Sales Development,Umbrella Labs just launched a new AI security product; Jordan shared the launch post,,Hey Jordan!!! Congrats on the launch!!! I am a huge fan of Umbrella Labs and I think the AI space is a total GAME-CHANGER. I'd love to pick your brain sometime about how you're leveraging AI to elevate your sales org. Let me know if you have time to chat!,59,,"Hi Jordan,
+
+Congrats on the Umbrella Labs launch. Selling a brand-new AI security product sounds like a fun outbound challenge.
+
+I'm a junior at Texas A&M recruiting for SDR internships. How is your team pitching it to buyers who've never heard of the category?
+
+Open to a 15-minute chat sometime?
+
+Bruce",100
+7,email,Elena Garcia,Wayne Analytics,Enterprise AE,Fellow member of the same business fraternity at A&M (graduated 2021),fellow Pi Sig from A&M,"Hi Elena,
+
+Fellow Pi Sigma Epsilon member here, I'm a junior at A&M now. I saw you've been an enterprise AE at Wayne Analytics for a few years.
+
+I'm recruiting for SDR internships and trying to decide between cybersecurity and analytics companies. What made you pick analytics?
+
+Would you be open to a 15-minute call next week?
+
+Bruce",100,fellow pi sig from a&m,"Hi Elena,
+
+Fellow Pi Sigma Epsilon member here, now a junior at A&M. I saw you've been an enterprise AE at Wayne Analytics for a few years.
+
+I'm recruiting for SDR internships and deciding between cybersecurity and analytics companies. What made you pick analytics?
+
+Would you be open to a 15-minute call next week?
+
+Bruce",100
+8,linkedin_note,Chris Novak,Stark Cloud,SDR,"Started as an SDR 8 months ago, posted about hitting 120% of quota last quarter",,"Hi Chris, saw your post about hitting 120% of quota last quarter. Congrats. I'm a junior at A&M recruiting for SDR roles and would love to hear what made the difference for you. Open to connecting?",94,,"Hi Chris, saw your post about hitting 120% of quota last quarter. Congrats. I'm a junior at A&M recruiting for SDR roles and would love to hear what made the difference for you. Open to connecting?",94
+9,email,Hannah Moore,Acme Robotics,Head of Revenue,Acme Robotics was in the news for opening a Dallas office,Reaching out,"Hi Hannah,
+
+My name is Bruce and I wanted to reach out to you. I am currently a junior at Texas A&M. I'm interested in learning more about sales roles at Acme Robotics.
+
+Let me know if you have any time.
+
+Best,
+Bruce",67,acme in dallas,"Hi Hannah,
+
+Saw Acme Robotics is opening a Dallas office. Congrats on the expansion.
+
+I'm a junior at Texas A&M recruiting for sales internships, and a new Texas office caught my eye. Will the Dallas team include any sales development roles?
+
+Would you be open to a 15-minute call to share what you look for?
+
+Bruce",100
+10,email,Sam Patel,Hooli,Sales Development Manager,Hooli is hiring a summer SDR intern class; Sam hosted a campus info session at A&M last month,your A&M info session,"Hi Sam,
+
+I was at your Hooli info session at A&M last month. The part about how your SDR interns run their own mini territory stuck with me.
+
+I'm a junior chasing SDR internships and just finished final rounds at a cybersecurity company. I'm applying to Hooli's summer class this week.
+
+Any advice on what makes an intern application stand out on your team?
+
+Bruce",84,your a&m info session,"Hi Sam,
+
+I was at your Hooli info session at A&M last month. The part about SDR interns running their own mini territory stuck with me.
+
+I'm a junior chasing SDR internships and just finished final rounds at a cybersecurity company. I'm applying to Hooli's summer class this week.
+
+Any advice on what makes an intern application stand out on your team?
+
+Bruce",81

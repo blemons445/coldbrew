@@ -1,0 +1,11 @@
+CONVERSATION ID,CONVERSATION TITLE,FROM,SENDER PROFILE URL,TO,RECIPIENT PROFILE URLS,DATE,SUBJECT,CONTENT,FOLDER
+c1,,Alex Student,https://www.linkedin.com/in/alex-student,Sarah Lee,https://www.linkedin.com/in/sarahlee,2026-10-01 15:02:11 UTC,,"Hi Sarah, you said new SDRs should shadow calls for a week. I'm a junior at A&amp;M heading into sales. Mind if I send 2 quick questions?",INBOX
+c1,,Alex Student,https://www.linkedin.com/in/alex-student,Sarah Lee,https://www.linkedin.com/in/sarahlee,2026-10-05 14:00:00 UTC,,Bumping this with one more thought on call shadowing.,INBOX
+c1,,Sarah Lee,https://www.linkedin.com/in/sarahlee,Alex Student,https://www.linkedin.com/in/alex-student,2026-10-06 09:30:00 UTC,,"Ha, of course. Send them over!",INBOX
+c1,,Alex Student,https://www.linkedin.com/in/alex-student,Sarah Lee,https://www.linkedin.com/in/sarahlee,2026-10-06 10:00:00 UTC,,"Thanks! <br>1) How long is ramp? 2) What do top reps do differently?",INBOX
+c2,,Alex Student,https://www.linkedin.com/in/alex-student,Mark Chen,https://www.linkedin.com/in/markchen,2026-09-12 18:00:00 UTC,,"Hey Mark, fellow Aggie here. Saw your team at Fabrikam is growing. Open to a 15-minute chat this month?",INBOX
+c3,,Recruiter Bot,https://www.linkedin.com/in/recruiterbot,Alex Student,https://www.linkedin.com/in/alex-student,2026-09-20 12:00:00 UTC,,Exciting opportunity for you!,INBOX
+c4,,Dana Ruiz,https://www.linkedin.com/in/danaruiz,Alex Student,https://www.linkedin.com/in/alex-student,2026-08-01 12:00:00 UTC,,Great meeting you at the career fair!,INBOX
+c4,,Alex Student,https://www.linkedin.com/in/alex-student,Dana Ruiz,https://www.linkedin.com/in/danaruiz,2026-08-01 15:00:00 UTC,,"Same here, thanks for the tip on the Contoso SDR program.",INBOX
+c5,Aggie Sales Club,Alex Student,https://www.linkedin.com/in/alex-student,"Amy Fox, Ben Ito","https://www.linkedin.com/in/amyfox,https://www.linkedin.com/in/benito",2026-09-01 12:00:00 UTC,,Meeting Tuesday?,INBOX
+c6,,Alex Student,https://www.linkedin.com/in/alex-student,Jordan Park,https://www.linkedin.com/in/jordanpark,2026-10-20 12:00:00 UTC,,"Jordan, quick question about how your team at Northwind books first meetings. Mind if I send 2 questions?",INBOX

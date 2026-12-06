@@ -1,0 +1,249 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Coldbrew</title>
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<div class="app">
+  <header class="top">
+    <div class="brand"><img src="icons/icon-32.png" alt="" width="20" height="20"><span><b class="bcold">cold</b>brew</span></div>
+    <button id="openFull" class="ghost sm" type="button" title="Open in a full tab">Full view ↗</button>
+  </header>
+
+  <nav class="tabs" role="tablist">
+    <button role="tab" data-tab="grade" class="on">Grade</button>
+    <button role="tab" data-tab="log">Log <span id="logCount" class="pill"></span></button>
+    <button role="tab" data-tab="network">Network <span id="netCount" class="pill"></span></button>
+    <button role="tab" data-tab="insights">Insights</button>
+    <button role="tab" data-tab="settings">Settings</button>
+  </nav>
+
+  <main>
+    <!-- GRADE -->
+    <section id="tab-grade" class="tab on">
+     <div class="col-in">
+      <div id="dueBanner" class="banner hidden"></div>
+      <div id="followBanner" class="banner hidden"></div>
+      <div class="seg" id="channelSeg" role="radiogroup" aria-label="Message type">
+        <button data-ch="email" class="on" type="button">Email</button>
+        <button data-ch="linkedin_note" type="button">LinkedIn note</button>
+        <button data-ch="linkedin_msg" type="button">LinkedIn message</button>
+      </div>
+
+      <label class="goalrow">Goal<select id="goal" aria-label="What this message is for"></select></label>
+      <div class="row gap ext-only">
+        <button id="grab" class="secondary sm" type="button">Grab draft from page</button>
+        <span id="grabInfo" class="muted small"></span>
+      </div>
+
+      <details id="recipientBox">
+        <summary>Recipient <span id="recSummary" class="muted"></span></summary>
+        <div class="grid2">
+          <label>Name<input id="rName" autocomplete="off" placeholder="Sarah Lee"></label>
+          <label>Company<input id="rCompany" autocomplete="off" placeholder="Tanium"></label>
+          <label>Role<input id="rRole" autocomplete="off" placeholder="SDR Manager"></label>
+          <label>Version tag<input id="rVariant" autocomplete="off" placeholder="v2-short"></label>
+        </div>
+        <label>What you know about them<textarea id="rNotes" rows="2" placeholder="Posted about ramping SDRs. Aggie, class of '15."></textarea></label>
+      </details>
+
+      <details id="researchBox">
+        <summary>Research <span id="resSummary" class="muted"></span></summary>
+        <p class="muted small">Open their LinkedIn profile, one of their posts, or a news page about their company, then grab it. The AI can only use facts it can quote word for word, and I check every quote against the page.</p>
+        <div class="row gap wrap">
+          <button id="grabSource" class="secondary sm ext-only" type="button">Grab this page</button>
+          <button id="pasteSourceBtn" class="secondary sm" type="button">Paste text</button>
+          <button id="findFacts" class="primary sm" type="button">Find facts</button>
+          <span id="resStatus" class="muted small"></span>
+        </div>
+        <div id="pasteSourceWrap" class="hidden col">
+          <textarea id="pasteSource" rows="4" placeholder="Paste their About section, a post, or a news article..."></textarea>
+          <div class="row gap"><button id="addSource" class="secondary sm" type="button">Add as source</button></div>
+        </div>
+        <ul id="sourceList" class="sources"></ul>
+        <ul id="factList" class="facts"></ul>
+        <div class="row gap"><input id="manualFact" class="grow" autocomplete="off" placeholder="Add a fact you know is true"><button id="addFact" class="secondary sm" type="button">Add</button></div>
+        <label>Your work sample, for the "Do the job" style<textarea id="workSample" rows="3" placeholder="e.g. 3 Austin companies that just raised and why each one fits Northwind..."></textarea></label>
+        <button id="writeVersionsBtn" class="primary" type="button">Write versions from these facts</button>
+      </details>
+
+      <label id="subjectWrap">Subject<input id="subject" autocomplete="off" placeholder="sdr ramp question"></label>
+      <label class="bodylabel">Message <span id="counter" class="muted small"></span>
+        <textarea id="body" rows="9" placeholder="Paste or write your cold email or LinkedIn note. The score updates as you type."></textarea>
+      </label>
+     </div>
+     <div class="col-out">
+      <div id="result" class="card result"></div>
+
+      <div class="row gap actions">
+        <button id="aiBtn" class="primary" type="button">AI review + rewrite</button>
+        <button id="logBtn" class="secondary" type="button">Log as sent</button>
+      </div>
+      <p id="aiHint" class="muted small"></p>
+      <div id="aiOut" class="card hidden" aria-live="polite"></div>
+     </div>
+    </section>
+
+    <!-- LOG -->
+    <section id="tab-log" class="tab">
+      <div class="row gap wrap">
+        <input id="logSearch" type="search" placeholder="Search name, company, text" class="grow">
+        <select id="logFilter" aria-label="Filter by status"><option value="">All statuses</option></select>
+      </div>
+      <p id="logSummary" class="muted small"></p>
+      <div id="liPreview" class="box hidden"></div>
+      <details class="box" id="batchBox"><summary><b>Grade a list at once</b> <span class="muted">(paste or import many messages)</span></summary>
+        <p class="muted small">Grade a whole list at once. Paste messages separated by a line with <code>---</code>, or import a CSV with a <code>body</code> column (optional: <code>subject</code>, <code>name</code>, <code>company</code>, <code>role</code>, <code>channel</code>, <code>replied</code>, <code>sent_at</code>).</p>
+        <div class="row gap wrap">
+          <select id="batchChannel" aria-label="Default message type">
+            <option value="email">Emails</option><option value="linkedin_note">LinkedIn notes</option><option value="linkedin_msg">LinkedIn messages</option>
+          </select>
+          <label class="btn secondary sm filebtn">Import CSV<input id="batchFile" type="file" accept=".csv,text/csv" hidden></label>
+        </div>
+        <textarea id="batchText" rows="6" placeholder="Hi Sarah, saw your post on...&#10;---&#10;Hi Mark, fellow Aggie here..."></textarea>
+        <div class="row gap wrap">
+          <button id="batchGrade" class="primary sm" type="button">Grade all</button>
+          <button id="batchLocal" class="secondary sm" type="button" disabled>Review all locally</button>
+          <button id="batchClaude" class="secondary sm" type="button" disabled>Refine checked with Claude</button>
+          <button id="batchStop" class="ghost sm hidden" type="button">Stop</button>
+        </div>
+        <p id="batchStatus" class="muted small"></p>
+        <div id="batchTable"></div>
+        <div class="row gap wrap foot">
+          <button id="batchExport" class="secondary sm" type="button" disabled>Export results CSV</button>
+          <button id="batchToLog" class="secondary sm" type="button" disabled>Add all to log</button>
+        </div>
+      </details>
+      <div id="logList" class="list"></div>
+      <div class="row gap wrap foot">
+        <button id="exportLog" class="secondary sm" type="button">Export CSV</button>
+        <label class="btn secondary sm filebtn">Import CSV<input id="importLog" type="file" accept=".csv,text/csv" hidden></label>
+        <label class="btn secondary sm filebtn">Import LinkedIn export<input id="importLinkedIn" type="file" accept=".zip,.csv,application/zip,text/csv" multiple hidden></label>
+        <span class="muted small">CSV opens in Excel and Google Sheets.</span>
+      </div>
+    </section>
+
+    <!-- NETWORK: keep warm -->
+    <section id="tab-network" class="tab">
+      <p class="muted small" style="margin-top:0">Everyone who wrote back ends up here. Outreach gets you in the door, but friendships are what last. Keep notes, check in on a schedule, and give more than you ask.</p>
+      <div id="netHealth" class="nethealth netctl"></div>
+      <div class="row gap wrap netctl">
+        <input id="netSearch" type="search" placeholder="Search people" class="grow">
+        <select id="netFilter" aria-label="Filter people">
+          <option value="">Everyone</option><option value="due">Check-ins due</option><option value="recruit">Recruiting season</option><option value="quiet">Gone quiet (3+ months)</option>
+        </select>
+      </div>
+      <details class="box netctl"><summary><b>Check-in ideas</b> <span class="muted">(that aren't "just checking in")</span></summary><ul id="ideaList" class="ideas"></ul></details>
+      <details class="box" id="addPersonBox"><summary><b>Add someone</b> <span class="muted">(met at a career fair, a class speaker, a friend of a friend)</span></summary>
+        <div class="grid2"><label>Name<input id="npName" autocomplete="off"></label><label>Company<input id="npCompany" autocomplete="off"></label></div>
+        <label>Role<input id="npRole" autocomplete="off"></label>
+        <button id="npAdd" class="secondary sm" type="button">Add to network</button>
+      </details>
+      <div id="netList" class="list"></div>
+    </section>
+
+    <!-- INSIGHTS -->
+    <section id="tab-insights" class="tab">
+      <div class="row gap wrap">
+        <select id="insChannel" aria-label="Channel">
+          <option value="all">All channels</option><option value="email">Email</option>
+          <option value="linkedin_note">LinkedIn notes</option><option value="linkedin_msg">LinkedIn messages</option>
+        </select>
+        <button id="copySummary" class="secondary sm" type="button">Copy results summary</button>
+      </div>
+      <div id="insights"></div>
+    </section>
+
+
+    <!-- SETTINGS -->
+    <section id="tab-settings" class="tab">
+      <div class="aboutcard">
+        <div class="row gap"><img src="icons/icon-48.png" alt="Coldbrew logo" width="40" height="40"><div><div class="aboutname"><b class="bcold">cold</b>brew <span class="muted small" id="appVersion"></span></div><div class="muted small">Cold outreach that warms up over time.</div></div></div>
+        <details class="aboutmore"><summary>What it's for, and the rules it grades by</summary>
+        <p class="mission"><b>Mission:</b> help students with no connections turn cold messages into real conversations, and real conversations into internships and full-time offers.</p>
+        <ul class="does">
+          <li><b>Writes messages that stand out</b> and sound like you, built only on facts it can quote from their profile, so nothing is made up.</li>
+          <li><b>Grades every draft</b> before you send it, with the fixes worth the most points.</li>
+          <li><b>Reminds you to follow up</b> at 3 and 7 days, where most replies come from.</li>
+          <li><b>Tracks what lands</b>, from first message to coffee chat, referral, interview, and offer, so you learn from your own results.</li>
+        </ul>
+          <h4>Swap this for this</h4><table class="swaps" id="swapTable"></table>
+          <p class="small muted">The full rulebook is in PROTOCOL.md.</p>
+        </details>
+      </div>
+      <h3>Look</h3>
+      <div class="seg" id="themeSeg" role="radiogroup" aria-label="Theme">
+        <button data-theme="auto" type="button">Match system</button>
+        <button data-theme="cream" type="button">Cream</button>
+        <button data-theme="espresso" type="button">Espresso</button>
+      </div>
+      <h3>AI engine</h3>
+      <div class="modes" id="modes">
+        <label class="mode"><input type="radio" name="mode" value="rules"><span><b>Rules only</b><small>Instant score and fixes. Free, offline, no rewrite.</small></span></label>
+        <label class="mode"><input type="radio" name="mode" value="ollama"><span><b>Local (Ollama)</b><small>Free and private. Best for big batches.</small></span></label>
+        <label class="mode"><input type="radio" name="mode" value="claude"><span><b>Claude</b><small>Your API key. Best rewrites.</small></span></label>
+        <label class="mode"><input type="radio" name="mode" value="hybrid"><span><b>Hybrid</b><small>Local model drafts, Claude refines the final.</small></span></label>
+      </div>
+
+      <fieldset id="claudeSet">
+        <legend>Claude</legend>
+        <label>API key<input id="claudeKey" type="password" autocomplete="off" placeholder="sk-ant-..."></label>
+        <div class="grid2">
+          <label>Model<select id="claudeModel"></select></label>
+          <label>Effort<select id="claudeEffort"><option value="low">Low (fast, cheap)</option><option value="medium">Medium</option><option value="high">High</option></select></label>
+        </div>
+        <div class="row gap"><button id="testClaude" class="secondary sm" type="button">Test key</button><span id="claudeStatus" class="muted small"></span></div>
+        <div class="grid2">
+          <label>Spending cap (USD)<input id="claudeBudget" type="number" min="0" step="1" inputmode="decimal"></label>
+          <label>Spent so far<span id="spendInfo" class="spend"></span></label>
+        </div>
+        <div class="progress"><i id="spendBar" style="width:0%"></i></div>
+        <div class="row gap"><button id="resetSpend" class="ghost sm" type="button">Reset counter</button><span class="muted small">Claude calls stop when you hit the cap. Also turn off auto-reload in the Claude Console so your prepaid credits are a hard limit.</span></div>
+        <p class="muted small">Your key is stored only in this browser's extension storage and is sent only to api.anthropic.com.</p>
+      </fieldset>
+
+      <fieldset id="ollamaSet">
+        <legend>Ollama (local)</legend>
+        <label>Server URL<input id="ollamaUrl" autocomplete="off" placeholder="http://localhost:11434"></label>
+        <label>Model<input id="ollamaModel" list="ollamaModels" autocomplete="off" placeholder="qwen3:14b"><datalist id="ollamaModels"></datalist></label>
+        <div class="row gap"><button id="testOllama" class="secondary sm" type="button">Connect + load models</button><span id="ollamaStatus" class="muted small"></span></div>
+        <p class="muted small">Ollama must allow extensions: set <code>OLLAMA_ORIGINS=chrome-extension://*,moz-extension://*</code> and restart it. To use another PC on your network, also set <code>OLLAMA_HOST=0.0.0.0</code> there.</p>
+      </fieldset>
+
+      <h3>About you</h3>
+      <label>Used by the AI to keep your voice and credibility<textarea id="about" rows="3" placeholder="Junior at Texas A&M studying business. Finished final rounds for a sales internship at Tanium. Looking for SDR internships."></textarea></label>
+      <div class="grid2">
+        <label>LinkedIn note limit<select id="noteLimit"><option value="300">300 (Premium)</option><option value="200">200 (free account)</option></select></label>
+        <label>Count as "no reply" after<select id="waitDays"><option value="3">3 days</option><option value="5">5 days</option><option value="7">7 days</option><option value="14">14 days</option></select></label>
+      </div>
+      <label class="check"><input id="useInsights" type="checkbox"> Feed my reply data to the AI so rewrites follow what actually worked for me</label>
+      <h3>On LinkedIn and Gmail</h3>
+      <label class="check"><input id="showTab" type="checkbox"> Show the Coldbrew tab on the right edge of LinkedIn and Gmail</label>
+      <label class="check"><input id="autoFacts" type="checkbox"> When I open a LinkedIn profile, read it and find facts automatically</label>
+      <div class="row gap wrap"><button id="enableSites" class="secondary sm" type="button">Allow on LinkedIn + Gmail</button><span id="sitesStatus" class="muted small">LibreWolf/Firefox: click this once so the tab can appear.</span></div>
+      <h3>Message styles</h3>
+      <p class="muted small">"Write versions" makes one of each checked style and tags it, so your Insights show which style gets replies.</p>
+      <div class="row gap wrap" id="styleChecks">
+        <label class="check"><input type="checkbox" value="straight"> Straight</label>
+        <label class="check"><input type="checkbox" value="funny"> Funny / absurd</label>
+        <label class="check"><input type="checkbox" value="work"> Do the job</label>
+      </div>
+
+      <h3>Data</h3>
+      <div class="row gap wrap">
+        <button id="backup" class="secondary sm" type="button">Download backup</button>
+        <label class="btn secondary sm filebtn">Restore backup<input id="restore" type="file" accept=".json,application/json" hidden></label>
+        <button id="loadDemo" class="ghost sm" type="button">Load demo data</button>
+        <button id="wipe" class="danger sm" type="button">Delete all data</button>
+      </div>
+      <p class="muted small">Everything stays in this browser. Nothing is sent anywhere except the AI engine you pick.</p>
+    </section>
+  </main>
+</div>
+<div id="toast" role="status" aria-live="polite"></div>
+<script type="module" src="src/app.js"></script>
+</body>
+</html>
