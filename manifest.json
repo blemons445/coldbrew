@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Coldbrew",
-  "version": "1.7.1",
+  "version": "1.7.2",
   "description": "Grade, research, and track your cold emails and LinkedIn notes. Built for students chasing internships and full-time offers.",
   "icons": {
     "16": "icons/icon-16.png",
