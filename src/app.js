@@ -1,0 +1,1284 @@
+import { analyze, CHANNELS, GOALS, SWAPS } from './grader.js';
+import { computeInsights, predictReply, topFindings, STATUSES, isReply, followUpDue, FOLLOW_DAYS } from './stats.js';
+import { review, listOllamaModels, testClaude, reviewWithOllama, reviewWithClaude, CLAUDE_MODELS, setSpendHooks, AIError, extractFacts, writeVersions, STYLES } from './ai.js';
+import { parseCSVObjects, toCSV, pick } from './csv.js';
+import { grabFromPage, insertIntoPage, grabResearch, pageContext } from './page.js';
+import { ext, isExtension, get, set, getSettings, saveSettings, getLog, saveLog } from './storage.js';
+import { makeDemoLog } from './demo.js';
+import { readZip, parseLinkedInExport, dedupeAgainst } from './linkedin.js';
+import { buildNetwork, networkHealth, personKey, CADENCES, MONTHS, CHECKIN_IDEAS } from './network.js';
+
+const $ = (s, el = document) => el.querySelector(s);
+const $$ = (s, el = document) => [...el.querySelectorAll(s)];
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const pct = (x) => (x == null ? '-' : Math.round(x * 100) + '%');
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+const debounce = (fn, ms) => { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; };
+
+const params = new URLSearchParams(location.search);
+const isPanel = isExtension && params.has('panel');      // slide-out drawer inside LinkedIn / Gmail
+const isFull = !isExtension || (params.has('full') && !isPanel);
+const isPopup = !isFull && !isPanel;
+const canTouchPage = isExtension && !isFull;
+document.body.classList.add(isFull ? 'full' : isPanel ? 'panel' : 'popup');
+if (!canTouchPage) $$('.ext-only').forEach((el) => el.classList.add('hidden'));
+
+/* ---- Talking to the page: executeScript from the popup, a private channel from the drawer ---- */
+let port = null;
+const portWaiters = [];
+const pendingCalls = new Map();
+let callSeq = 0;
+const pageEvents = [];
+if (isPanel) {
+  window.addEventListener('message', (e) => {
+    if (port || e.source !== window.parent || !e.data || e.data.og !== 'init' || !e.ports[0]) return;
+    port = e.ports[0];
+    port.onmessage = (m) => {
+      const d = m.data || {};
+      if (d.id && pendingCalls.has(d.id)) {
+        const { res, rej } = pendingCalls.get(d.id); pendingCalls.delete(d.id);
+        d.error ? rej(new Error(d.error)) : res(d.result);
+      } else if (d.event) pageEvents.forEach((fn) => fn(d));
+    };
+    portWaiters.splice(0).forEach((fn) => fn());
+  });
+}
+const portReady = () => (port ? Promise.resolve() : new Promise((r) => portWaiters.push(r)));
+async function runOnPage(func, args = []) {
+  if (isPanel) {
+    await portReady();
+    return new Promise((res, rej) => {
+      const id = ++callSeq;
+      pendingCalls.set(id, { res, rej });
+      port.postMessage({ id, call: func.name, args });
+      setTimeout(() => { if (pendingCalls.has(id)) { pendingCalls.delete(id); rej(new Error('The page did not answer.')); } }, 10000);
+    });
+  }
+  const [tab] = await ext.tabs.query({ active: true, currentWindow: true });
+  const [res] = await ext.scripting.executeScript({ target: { tabId: tab.id }, func, args });
+  return res && res.result;
+}
+
+let settings, log, insights;
+let channel = 'email';
+let lastReport = null;
+let lastAI = null;
+
+function toast(msg, ms = 2600) {
+  const t = $('#toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  clearTimeout(toast._t);
+  toast._t = setTimeout(() => t.classList.remove('show'), ms);
+}
+
+async function copy(text) {
+  try { await navigator.clipboard.writeText(text); toast('Copied'); }
+  catch {
+    const ta = document.createElement('textarea'); ta.value = text; document.body.appendChild(ta); ta.select();
+    document.execCommand('copy'); ta.remove(); toast('Copied');
+  }
+}
+
+function download(name, text, type = 'text/csv') {
+  const url = URL.createObjectURL(new Blob([text], { type }));
+  const a = Object.assign(document.createElement('a'), { href: url, download: name });
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
+}
+
+function openFull(tab = 'grade') {
+  if (isExtension) {
+    ext.tabs.create({ url: ext.runtime.getURL('app.html?full=1#' + tab) });
+    window.close();
+  }
+}
+
+// Ask for host access inside the click handler (Firefox requires a user gesture).
+function requestOrigins(origins) {
+  if (!isExtension || !ext.permissions) return Promise.resolve(true);
+  try { return ext.permissions.request({ origins }).catch(() => false); } catch { return Promise.resolve(false); }
+}
+const ollamaOrigin = (u) => { try { const x = new URL(u || 'http://localhost:11434'); return `${x.protocol}//${x.hostname}/*`; } catch { return 'http://localhost/*'; } };
+function originsForMode(mode) {
+  const o = [];
+  if (mode === 'claude' || mode === 'hybrid') o.push('https://api.anthropic.com/*');
+  if (mode === 'ollama' || mode === 'hybrid') o.push(ollamaOrigin(settings.ollamaUrl));
+  return o;
+}
+
+/* ---------------- Tabs ---------------- */
+function showTab(name) {
+  $$('.tabs button').forEach((b) => b.classList.toggle('on', b.dataset.tab === name));
+  $$('.tab').forEach((s) => s.classList.toggle('on', s.id === 'tab-' + name));
+  if (name === 'log') renderLog();
+  if (name === 'insights') renderInsights();
+  if (name === 'network') renderNetwork();
+  if (isFull) history.replaceState(null, '', '#' + name);
+  else set('lastTab', name);
+}
+$$('.tabs button').forEach((b) => b.addEventListener('click', () => showTab(b.dataset.tab)));
+if (isPanel) {
+  $('#openFull').textContent = '×';
+  $('#openFull').title = 'Close panel';
+  $('#openFull').setAttribute('aria-label', 'Close panel');
+}
+$('#openFull').addEventListener('click', () => {
+  if (isPanel) { portReady().then(() => port.postMessage({ event: 'close' })); return; }
+  const on = $('.tabs button.on');
+  openFull(on ? on.dataset.tab : 'grade');
+});
+// File pickers close extension popups, so send imports to the full view.
+$$('.filebtn').forEach((l) => l.addEventListener('click', (e) => {
+  if (isPopup) { e.preventDefault(); openFull(l.closest('.tab').id.replace('tab-', '')); }
+}));
+
+/* ---------------- Grade ---------------- */
+const fields = ['subject', 'body', 'rName', 'rCompany', 'rRole', 'rNotes', 'rVariant'];
+let research = { sources: [], facts: [], work: '' };
+const checkedFacts = () => research.facts.filter((f) => f.checked && (f.verified || f.manual));
+const ctxNow = () => ({
+  name: $('#rName').value.trim(), company: $('#rCompany').value.trim(), role: $('#rRole').value.trim(), notes: $('#rNotes').value.trim(),
+  facts: checkedFacts().map((f) => `${f.fact} ${f.quote || ''}`.trim()), work: $('#workSample').value.trim(), about: settings?.about || '',
+});
+
+let goal = 'cold';
+let followParent = null; // id of the log entry we're following up on
+let checkinKey = null;   // person we're checking in with (Network tab)
+let people = {};         // what you've saved about each person: notes, cadence, touches
+$('#goal').innerHTML = Object.entries(GOALS).map(([k, g]) => `<option value="${k}">${g.label}</option>`).join('');
+function setGoal(g) {
+  goal = GOALS[g] ? g : 'cold';
+  $('#goal').value = goal;
+  if (goal !== 'follow_up' && followParent) { followParent = null; renderFollowBanner(); }
+  if (goal !== 'checkin' && goal !== 'referral' && checkinKey) { checkinKey = null; renderFollowBanner(); }
+  regrade();
+}
+$('#goal').addEventListener('change', () => { setGoal($('#goal').value); saveDraft(); });
+
+function setChannel(ch) {
+  channel = CHANNELS[ch] ? ch : 'email';
+  $$('#channelSeg button').forEach((b) => b.classList.toggle('on', b.dataset.ch === channel));
+  $('#subjectWrap').classList.toggle('hidden', channel === 'linkedin_note');
+  $('#subject').placeholder = channel === 'email' ? 'sdr ramp question' : 'Optional (InMail subject)';
+  regrade();
+}
+$$('#channelSeg button').forEach((b) => b.addEventListener('click', () => { setChannel(b.dataset.ch); saveDraft(); }));
+
+const saveDraft = debounce(() => {
+  const d = { channel, goal, followParent, checkinKey }; fields.forEach((f) => (d[f] = $('#' + f).value));
+  research.work = $('#workSample').value;
+  d.research = research;
+  set('draft', d);
+}, 250);
+
+function gradeColor(g) { return 'g' + (g === '-' ? 'F' : g); }
+function gradeVar(g) { return `var(--g-${(g === '-' ? 'f' : g).toLowerCase()})`; }
+
+function regrade() {
+  const body = $('#body').value;
+  const r = analyze(body, { subject: $('#subject').value, channel, goal, ctx: ctxNow(), noteLimit: settings.noteLimit });
+  lastReport = r;
+  const c = r.stats;
+  if (channel === 'linkedin_note') {
+    const over = c.chars > settings.noteLimit;
+    $('#counter').innerHTML = `<span class="${over ? 'warn' : ''}">${c.chars || 0}/${settings.noteLimit} chars</span>`;
+  } else $('#counter').textContent = `${c.words || 0} words`;
+  const ctx = ctxNow();
+  $('#recSummary').textContent = [ctx.name, ctx.company].filter(Boolean).join(' · ') || '(optional, improves the score)';
+  renderResult(r);
+}
+
+function ring(score, grade) {
+  const R = 32, C = 2 * Math.PI * R, off = C * (1 - score / 100);
+  return `<div class="ring"><svg width="76" height="76" viewBox="0 0 76 76" aria-hidden="true">
+    <circle cx="38" cy="38" r="${R}" fill="none" stroke="var(--surface-2)" stroke-width="7"/>
+    <circle cx="38" cy="38" r="${R}" fill="none" stroke="${gradeVar(grade)}" stroke-width="7" stroke-linecap="round" stroke-dasharray="${C}" stroke-dashoffset="${off}"/></svg>
+    <div class="num">${score}<small class="${gradeColor(grade)}">${grade}</small></div></div>`;
+}
+
+function renderResult(r) {
+  const el = $('#result');
+  if (r.empty) {
+    el.innerHTML = `<div class="empty">${esc(r.verdict)}<br><span class="small">Scores personalization, the ask, length, focus, clarity, tone${channel === 'email' ? ', and subject' : ''}.</span></div>`;
+    return;
+  }
+  const pred = predictReply(r.features, insights);
+  const predHtml = pred ? `<div class="predict muted">Based on your ${insights.n} logged sends: <b>~${pct(pred.p)} reply chance</b> (your average is ${pct(insights.rate)}).</div>` : '';
+  el.innerHTML = `
+    <div class="head">${ring(r.total, r.grade)}<div><div class="verdict">${esc(r.verdict)}</div>${predHtml}</div></div>
+    ${r.fixes.length ? `<ul class="fixes">${r.fixes.map((f) => `<li><b>${esc(f.category)} · +${Math.round(f.lost)} pts</b>${esc(f.text)}</li>`).join('')}</ul>` : ''}
+    <div class="cats">${r.categories.map((k) => `
+      <details class="cat"><summary><span>${esc(k.label)}</span><span class="muted">${k.score}/${k.max}</span>
+        <span class="bar"><i style="width:${(k.score / k.max) * 100}%;background:${k.score / k.max >= 0.8 ? 'var(--good)' : k.score / k.max >= 0.5 ? 'var(--tip)' : 'var(--bad)'}"></i></span></summary>
+        <ul class="notes">${k.notes.map((n) => `<li class="${n.type}">${esc(n.text)}</li>`).join('')}</ul></details>`).join('')}</div>`;
+}
+
+const onInput = debounce(() => { regrade(); }, 120);
+fields.forEach((f) => $('#' + f).addEventListener('input', () => { onInput(); saveDraft(); }));
+
+$('#grab').addEventListener('click', async () => {
+  $('#grabInfo').textContent = '';
+  try {
+    const res = { result: await runOnPage(grabFromPage, []) };
+    const g = res && res.result;
+    if (!g || !g.ok) { $('#grabInfo').textContent = 'No draft found. Click into the message box, or select the text, then try again.'; return; }
+    if (g.channel) setChannel(g.channel);
+    $('#body').value = g.body;
+    if (g.subject) $('#subject').value = g.subject;
+    if (g.name) $('#rName').value = g.name;
+    if (g.company) $('#rCompany').value = g.company;
+    if (g.role) $('#rRole').value = g.role;
+    $('#grabInfo').textContent = 'Grabbed from ' + g.source + '.';
+    regrade(); saveDraft();
+  } catch (e) {
+    $('#grabInfo').textContent = "Can't read this page. Open Gmail or LinkedIn, or paste the text.";
+  }
+});
+
+function aiHint() {
+  const m = settings.mode;
+  const btn = $('#aiBtn');
+  const label = { rules: 'AI review + rewrite', claude: 'Review + rewrite with Claude', ollama: 'Review + rewrite locally', hybrid: 'Local draft + Claude polish' }[m];
+  btn.textContent = label;
+  $('#aiHint').innerHTML = m === 'rules'
+    ? 'AI is off. Turn on Claude, a local model, or Hybrid in <a href="#" data-goto="settings">Settings</a> to get rewrites.'
+    : m === 'claude' && !settings.claudeKey ? 'Add your Claude API key in <a href="#" data-goto="settings">Settings</a>.'
+      : (m === 'ollama' || m === 'hybrid') && !settings.ollamaModel ? 'Pick your Ollama model in <a href="#" data-goto="settings">Settings</a>.'
+        : m === 'hybrid' && !settings.claudeKey ? 'Add your Claude API key in <a href="#" data-goto="settings">Settings</a> for the polish step.' : '';
+}
+document.addEventListener('click', (e) => {
+  const a = e.target.closest('[data-goto]');
+  if (a) { e.preventDefault(); showTab(a.dataset.goto); }
+});
+
+function aiInput() {
+  const c = ctxNow();
+  const factLines = checkedFacts().map((f) => `- ${f.fact}`).join('\n');
+  return {
+    channel, subject: $('#subject').value, body: $('#body').value,
+    ctx: { ...c, notes: [c.notes, factLines && 'Verified facts:\n' + factLines].filter(Boolean).join('\n') }, report: lastReport,
+    noteLimit: settings.noteLimit, about: settings.about, goal, previous: parentEntry(),
+    findings: settings.useInsights ? topFindings(insights) : [],
+  };
+}
+const parentEntry = () => (followParent ? log.find((e) => e.id === followParent) || null : null);
+
+$('#aiBtn').addEventListener('click', async () => {
+  if (settings.mode === 'rules') { showTab('settings'); toast('Pick an AI engine first'); return; }
+  const perm = requestOrigins(originsForMode(settings.mode));
+  if (!$('#body').value.trim()) { toast('Write or paste a message first'); return; }
+  regrade();
+  await perm;
+  const out = $('#aiOut');
+  out.classList.remove('hidden');
+  out.innerHTML = `<div class="row gap"><span class="spinner"></span><span id="aiStage">Starting...</span></div>`;
+  $('#aiBtn').disabled = true;
+  try {
+    const r = await review(settings, aiInput(), settings.mode, (s) => { const st = $('#aiStage'); if (st) st.textContent = s; });
+    lastAI = r;
+    set('lastAI', { r, body: $('#body').value });
+    renderAI(r);
+  } catch (e) {
+    out.innerHTML = `<div class="warn">${esc(e.message)}</div>`;
+  } finally { $('#aiBtn').disabled = false; }
+});
+
+function renderAI(r) {
+  const out = $('#aiOut');
+  out.classList.remove('hidden');
+  const over = channel === 'linkedin_note' && r.rewrite_body.length > settings.noteLimit;
+  const newScore = analyze(r.rewrite_body, { subject: r.rewrite_subject, channel, goal, ctx: ctxNow(), noteLimit: settings.noteLimit });
+  out.className = 'card ai';
+  out.innerHTML = `
+    <div class="meta"><span>AI score <span class="score">${r.score}</span>/100</span><span class="muted small">${esc(r.engine || '')}</span></div>
+    <p>${esc(r.summary)}</p>
+    ${r.fixes.length ? `<h4>Fixes</h4><ol>${r.fixes.map((f) => `<li><b>${esc(f.issue)}</b> ${esc(f.fix)}</li>`).join('')}</ol>` : ''}
+    <h4>Rewrite <span class="muted small">(rule score ${newScore.total}${channel === 'linkedin_note' ? ` · ${r.rewrite_body.length}/${settings.noteLimit} chars` : ''})</span></h4>
+    ${over ? `<p class="warn">Over LinkedIn's ${settings.noteLimit} character limit. Trim before sending.</p>` : ''}
+    <div class="rewrite">${r.rewrite_subject && channel === 'email' ? `<div class="subj">Subject: ${esc(r.rewrite_subject)}</div>` : ''}${esc(r.rewrite_body)}</div>
+    ${/\[[^\]]{2,40}\]/.test(r.rewrite_body) ? '<p class="muted small">Fill in the [brackets] with real details before sending.</p>' : ''}
+    <div class="row gap wrap" style="margin-top:8px">
+      <button class="primary sm" id="useRw" type="button">Use this version</button>
+      <button class="secondary sm" id="copyRw" type="button">Copy</button>
+      ${canTouchPage ? '<button class="secondary sm" id="insertRw" type="button">Insert into page</button>' : ''}
+    </div>
+    ${r.draft ? `<details style="margin-top:8px"><summary class="small">Local draft (before Claude) · score ${r.draft.score}</summary><div class="rewrite">${esc(r.draft.rewrite_body)}</div></details>` : ''}`;
+  $('#useRw').onclick = () => {
+    if (channel === 'email' && r.rewrite_subject) $('#subject').value = r.rewrite_subject;
+    $('#body').value = r.rewrite_body; regrade(); saveDraft(); toast('Swapped in the rewrite');
+  };
+  $('#copyRw').onclick = () => copy((channel === 'email' && r.rewrite_subject ? `Subject: ${r.rewrite_subject}\n\n` : '') + r.rewrite_body);
+  const ins = $('#insertRw');
+  if (ins) ins.onclick = async () => {
+    try {
+      const res = { result: await runOnPage(insertIntoPage, [channel === 'email' ? r.rewrite_subject : '', r.rewrite_body]) };
+      const x = res && res.result;
+      toast(x && x.ok ? 'Inserted into ' + x.where : (x && x.reason) || 'Could not insert. Copy it instead.');
+    } catch { toast("Can't edit this page. Copy it instead."); }
+  };
+}
+
+$('#logBtn').addEventListener('click', async () => {
+  const body = $('#body').value.trim();
+  if (!body) { toast('Nothing to log yet'); return; }
+  const ctx = ctxNow();
+  regrade();
+  const r = lastReport || analyze(body, { subject: $('#subject').value, channel, goal, ctx, noteLimit: settings.noteLimit });
+  if (checkinKey) {
+    const now = new Date().toISOString();
+    const p = people[checkinKey] || (people[checkinKey] = { name: ctx.name, company: ctx.company });
+    const kind = goal === 'referral' ? 'recruit' : 'checkin';
+    p.touches = [...(p.touches || []), { at: now, kind, channel, subject: $('#subject').value.trim(), body, score: r.total }];
+    await set('people', people);
+    const who = p.name || ctx.name || 'them';
+    endCheckIn(true);
+    toast(kind === 'recruit' ? `Logged. Good luck with ${who}'s team.` : `Check-in with ${who} logged. Next one is on the calendar.`);
+    return;
+  }
+  const parent = parentEntry();
+  if (parent) {
+    // A follow-up belongs to the original send, so stats count the person once.
+    const now = new Date().toISOString();
+    parent.touches = [...(parent.touches || []), { at: now, kind: 'follow_up', subject: $('#subject').value.trim(), body, score: r.total }];
+    parent.followUps = parent.touches.filter((t) => t.kind === 'follow_up').length;
+    parent.lastTouchAt = now;
+    if (parent.status === 'no_reply') parent.status = 'sent';
+    await saveLog(log); refreshInsights();
+    followParent = null; renderFollowBanner(); setGoal('cold');
+    $('#body').value = '';
+    ['rName', 'rCompany', 'rRole', 'rNotes', 'workSample'].forEach((f) => ($('#' + f).value = ''));
+    research = { sources: [], facts: [], work: '' }; renderResearch();
+    regrade(); saveDraft(); renderDue();
+    toast(`Follow-up #${parent.followUps} logged for ${parent.name || 'them'}.`);
+    return;
+  }
+  const dup = ctx.name && log.find((e) => e.name && e.name.toLowerCase() === ctx.name.toLowerCase() && (e.company || '').toLowerCase() === ctx.company.toLowerCase());
+  const now = new Date().toISOString();
+  log.unshift({
+    id: uid(), createdAt: now, sentAt: now, channel, subject: channel === 'linkedin_note' ? '' : $('#subject').value.trim(), body,
+    name: ctx.name, company: ctx.company, role: ctx.role, notes: [ctx.notes, ...ctx.facts].filter(Boolean).join(' | '), variant: $('#rVariant').value.trim(), factsUsed: ctx.facts.length,
+    score: r.total, grade: r.grade, features: r.features, featuresVersion: 1, status: 'sent', goal,
+    aiScore: lastAI && lastAI.rewrite_body === body ? lastAI.score : null,
+  });
+  await saveLog(log);
+  refreshInsights();
+  ['rName', 'rCompany', 'rRole', 'rNotes', 'workSample'].forEach((f) => ($('#' + f).value = ''));
+  research = { sources: [], facts: [], work: '' }; renderResearch();
+  regrade(); saveDraft();
+  toast(dup ? `Logged. Heads up: you already logged ${ctx.name} before.` : 'Logged. Mark replies in the Log tab.');
+  renderDue();
+});
+
+/* ---------------- Follow-ups ---------------- */
+const daysAgo = (iso) => Math.max(0, Math.floor((Date.now() - Date.parse(iso)) / 864e5));
+function renderDue() {
+  const due = log.filter((e) => followUpDue(e));
+  $('#logCount').textContent = (log.length || '') + (due.length ? ` · ${due.length} due` : '');
+  const b = $('#dueBanner');
+  const net = buildNetwork(log, people);
+  const h = networkHealth(net);
+  const toSee = net.filter((p) => p.due || p.recruitDue).length;
+  $('#netCount').textContent = toSee ? String(toSee) : '';
+  const warmLine = toSee ? `<div class="small" style="margin-top:4px"><b>${toSee} ${toSee === 1 ? 'person' : 'people'} to check in with.</b> <a href="#" data-goto="network">Open Network</a></div>` : '';
+  if (followParent || checkinKey || (!due.length && !warmLine)) { b.classList.add('hidden'); return; }
+  b.classList.remove('hidden');
+  if (!due.length) { b.innerHTML = warmLine; return; }
+  b.innerHTML = warmLine + `<b>${due.length} follow-up${due.length === 1 ? '' : 's'} due.</b> Most replies come from the second or third message.
+    <ul class="duelist">${due.slice(0, 3).map((e) => `<li><span>${esc(e.name || 'Unknown')}${e.company ? ' · ' + esc(e.company) : ''} <span class="muted">(${daysAgo(e.lastTouchAt || e.sentAt)}d ago${e.followUps ? ', follow-up #' + (e.followUps + 1) : ''})</span></span><a href="#" data-follow="${e.id}">Write it</a></li>`).join('')}</ul>
+    ${due.length > 3 ? `<a href="#" data-goto="log" data-due="1">See all ${due.length}</a>` : ''}`;
+}
+function renderFollowBanner() {
+  const b = $('#followBanner');
+  if (checkinKey) {
+    const p = buildNetwork(log, people).find((x) => x.key === checkinKey);
+    if (!p) { checkinKey = null; b.classList.add('hidden'); return; }
+    b.classList.remove('hidden');
+    b.innerHTML = `${goal === 'referral' ? 'Recruiting-season note to' : 'Checking in with'} <b>${esc(p.name)}</b>${p.company ? ' · ' + esc(p.company) : ''}. Last talked ${p.since >= 999 ? 'a while ago' : p.since + ' days ago'}.
+      ${p.notes || p.remember ? `<details><summary class="small">Your notes on them</summary><div class="rewrite">${esc([p.notes, p.remember].filter(Boolean).join('\n\n'))}</div></details>` : '<div class="small muted">Add notes about them in the Network tab so drafts can use them.</div>'}
+      <div class="row gap"><a href="#" id="cancelCheckin">Cancel</a></div>`;
+    $('#cancelCheckin').onclick = (e) => { e.preventDefault(); endCheckIn(false); };
+    return;
+  }
+  const p = parentEntry();
+  if (!p) { b.classList.add('hidden'); return; }
+  b.classList.remove('hidden');
+  b.innerHTML = `Following up with <b>${esc(p.name || 'them')}</b>, first message sent ${daysAgo(p.sentAt)} days ago${p.followUps ? `, ${p.followUps} follow-up${p.followUps > 1 ? 's' : ''} since` : ''}.
+    <details><summary class="small">Their unanswered message</summary><div class="rewrite">${esc(p.body)}</div></details>
+    <div class="row gap"><a href="#" id="cancelFollow">Cancel follow-up</a></div>`;
+  $('#cancelFollow').onclick = (e) => { e.preventDefault(); followParent = null; setGoal('cold'); renderFollowBanner(); renderDue(); saveDraft(); };
+}
+function startFollowUp(id) {
+  const p = log.find((e) => e.id === id); if (!p) return;
+  followParent = id;
+  setChannel(p.channel); setGoal('follow_up'); followParent = id;
+  $('#rName').value = p.name || ''; $('#rCompany').value = p.company || ''; $('#rRole').value = p.role || ''; $('#rNotes').value = p.notes || '';
+  $('#subject').value = p.subject ? (/^re:/i.test(p.subject) ? p.subject : 'Re: ' + p.subject) : '';
+  $('#body').value = '';
+  $('#rVariant').value = p.variant || '';
+  research = { sources: [], facts: [], work: '' }; renderResearch();
+  showTab('grade'); renderFollowBanner(); renderDue(); regrade(); saveDraft();
+  toast('Write something new, or hit the AI button for a draft');
+  $('#body').focus();
+}
+document.addEventListener('click', (e) => {
+  const f = e.target.closest('[data-follow]');
+  if (f) { e.preventDefault(); startFollowUp(f.dataset.follow); }
+  const d = e.target.closest('[data-due]');
+  if (d) { $('#logFilter').value = 'due'; renderLog(); }
+});
+
+/* ---------------- Network: keep warm ---------------- */
+$('#ideaList').innerHTML = CHECKIN_IDEAS.map((t) => `<li>${esc(t)}</li>`).join('');
+const STAGE_LABEL = Object.fromEntries(STATUSES);
+const savePeople = debounce(() => set('people', people), 300);
+const personRec = (p) => (people[p.key] ||= { name: p.name, company: p.company, role: p.role, channel: p.channel, status: p.status });
+let netOpen = null;
+
+function renderNetwork() {
+  const net = buildNetwork(log, people);
+  const h = networkHealth(net);
+  $$('#tab-network .netctl').forEach((x) => x.classList.toggle('hidden', !net.length));
+  $('#netHealth').innerHTML = `<span><b>${h.warm}</b> warm</span><span><b>${h.due}</b> check-in${h.due === 1 ? '' : 's'} due</span>${h.recruit ? `<span><b>${h.recruit}</b> recruiting season</span>` : ''}<span><b>${h.quiet}</b> gone quiet</span>`;
+  const q = $('#netSearch').value.trim().toLowerCase();
+  const f = $('#netFilter').value;
+  const rows = net.filter((p) => (!q || `${p.name} ${p.company} ${p.notes} ${p.remember}`.toLowerCase().includes(q))
+    && (!f || (f === 'due' && p.due) || (f === 'recruit' && p.recruitDue) || (f === 'quiet' && p.quiet)));
+  $('#netList').innerHTML = rows.length ? rows.map((p) => `
+    <div class="person" data-key="${esc(p.key)}">
+      <div class="top"><span class="who">${esc(p.name)}${p.company ? ` <span class="muted">· ${esc(p.company)}</span>` : ''}</span><span class="stagechip">${esc(STAGE_LABEL[p.status] || 'Contact')}</span></div>
+      <div class="when">${p.since >= 999 ? 'No contact logged yet' : `Last talked ${p.since}d ago`} · ${p.due ? '<span class="due">Check-in due</span>' : `next check-in in ${p.nextIn}d`}${p.quiet ? ' · gone quiet' : ''}</div>
+      ${p.recruitDue ? `<div class="recruit">Full-time applications at ${esc(p.company || 'their company')} usually open in ${MONTHS[p.recruitMonth - 1]}. Good time to ask how new-grad hiring looks this year. <a href="#" data-checkin="${esc(p.key)}" data-recruit="1">Write it</a></div>` : ''}
+      ${p.remember ? `<div class="small muted">Remember: ${esc(p.remember.length > 110 ? p.remember.slice(0, 107) + '...' : p.remember)}</div>` : ''}
+      <div class="acts">
+        <button class="${p.due ? 'primary' : 'secondary'} sm" type="button" data-checkin="${esc(p.key)}">Check in</button>
+        <a href="#" data-pact="talked">We talked</a>
+        <a href="#" data-pact="edit">${netOpen === p.key ? 'Done' : 'Notes + schedule'}</a>
+      </div>
+      ${netOpen === p.key ? `
+        <label>What you've talked about, their advice, what you said you'd do<textarea data-pf="notes" placeholder="Coffee chat 11/12: told me to shadow 20 calls before my first dial. I said I'd send her my prospect list.">${esc(p.notes)}</textarea></label>
+        <label>Things to remember about them<textarea data-pf="remember" placeholder="Runs marathons (Austin in Feb). Two kids. Aggie, class of '15. Big Astros fan.">${esc(p.remember)}</textarea></label>
+        <div class="grid2">
+          <label>Check in<select data-pf="cadence">${CADENCES.map(([d, l]) => `<option value="${d}" ${p.cadence === d ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+          <label>Full-time apps open<select data-pf="recruitMonth"><option value="0">Don't remind me</option>${MONTHS.map((m, i) => `<option value="${i + 1}" ${p.recruitMonth === i + 1 ? 'selected' : ''}>${m}</option>`).join('')}</select></label>
+        </div>
+        ${p.touches.length ? `<ul class="touches">${p.touches.slice(-5).reverse().map((t) => `<li>${new Date(t.at).toLocaleDateString()} · ${t.kind === 'recruit' ? 'recruiting note' : t.kind === 'talked' ? 'talked' : 'check-in'}${t.body ? ': ' + esc(t.body.slice(0, 70)) + (t.body.length > 70 ? '...' : '') : ''}</li>`).join('')}</ul>` : ''}
+        <div class="row gap" style="margin-top:6px"><a href="#" data-pact="remove" class="muted small">Remove from network</a></div>` : ''}
+    </div>`).join('')
+    : `<div class="empty">${net.length ? 'Nobody matches.' : 'No one here yet. When someone replies, mark it in the Log tab and they show up here. You can also add people you met in person.'}</div>`;
+}
+$('#netSearch').addEventListener('input', debounce(renderNetwork, 150));
+$('#netFilter').addEventListener('change', renderNetwork);
+$('#netList').addEventListener('input', (e) => {
+  const fld = e.target.dataset.pf; if (!fld) return;
+  const key = e.target.closest('.person').dataset.key;
+  const p = buildNetwork(log, people).find((x) => x.key === key); if (!p) return;
+  const rec = personRec(p);
+  rec[fld] = fld === 'cadence' || fld === 'recruitMonth' ? Number(e.target.value) : e.target.value;
+  savePeople();
+  if (e.target.tagName === 'SELECT') { renderNetwork(); renderDue(); }
+});
+$('#netList').addEventListener('click', async (e) => {
+  const a = e.target.closest('[data-pact]'); if (!a) return;
+  e.preventDefault();
+  const key = a.closest('.person').dataset.key;
+  const p = buildNetwork(log, people).find((x) => x.key === key); if (!p) return;
+  if (a.dataset.pact === 'edit') netOpen = netOpen === key ? null : key;
+  if (a.dataset.pact === 'talked') {
+    const rec = personRec(p);
+    rec.touches = [...(rec.touches || []), { at: new Date().toISOString(), kind: 'talked' }];
+    await set('people', people); toast(`Logged. Next check-in with ${p.name} is on the calendar.`);
+  }
+  if (a.dataset.pact === 'remove') { personRec(p).removed = true; await set('people', people); netOpen = null; toast(`Removed ${p.name}`); }
+  renderNetwork(); renderDue();
+});
+$('#npAdd').addEventListener('click', async () => {
+  const name = $('#npName').value.trim(); if (!name) { toast('Add a name first'); return; }
+  const company = $('#npCompany').value.trim();
+  const key = personKey(name, company);
+  people[key] = { ...(people[key] || {}), name, company, role: $('#npRole').value.trim(), manual: true, removed: false, status: 'replied', addedAt: new Date().toISOString() };
+  await set('people', people);
+  ['npName', 'npCompany', 'npRole'].forEach((f) => ($('#' + f).value = ''));
+  $('#addPersonBox').open = false; netOpen = key; renderNetwork(); renderDue();
+  toast(`Added ${name}. Add a note about how you met.`);
+});
+function startCheckIn(key, recruit) {
+  const p = buildNetwork(log, people).find((x) => x.key === key); if (!p) return;
+  followParent = null;
+  setChannel(p.channel || 'email'); setGoal(recruit ? 'referral' : 'checkin');
+  checkinKey = key;
+  $('#rName').value = p.name || ''; $('#rCompany').value = p.company || ''; $('#rRole').value = p.role || '';
+  $('#rNotes').value = [p.notes, p.remember].filter(Boolean).join('\n');
+  $('#rVariant').value = recruit ? 'recruit' : 'checkin';
+  $('#subject').value = ''; $('#body').value = '';
+  research = { sources: [], facts: [], work: '' }; renderResearch();
+  showTab('grade'); renderFollowBanner(); renderDue(); regrade(); saveDraft();
+  toast(recruit ? 'Mention what you talked about, then ask how new-grad hiring looks' : 'Lead with something real. No ask needed.');
+  $('#body').focus();
+}
+function endCheckIn(clear) {
+  checkinKey = null;
+  if (clear) {
+    $('#body').value = ''; $('#subject').value = '';
+    ['rName', 'rCompany', 'rRole', 'rNotes', 'rVariant', 'workSample'].forEach((f) => ($('#' + f).value = ''));
+  }
+  setGoal('cold'); renderFollowBanner(); renderDue(); regrade(); saveDraft();
+}
+document.addEventListener('click', (e) => {
+  const c = e.target.closest('[data-checkin]');
+  if (c) { e.preventDefault(); startCheckIn(c.dataset.checkin, !!c.dataset.recruit); }
+});
+
+/* ---------------- Log ---------------- */
+$('#logFilter').innerHTML += '<option value="due">Follow-ups due</option>' + STATUSES.map(([v, l]) => `<option value="${v}">${l}</option>`).join('');
+let logLimit = 100;
+let pendingDelete = null;
+
+function renderLog() {
+  const q = $('#logSearch').value.trim().toLowerCase();
+  const f = $('#logFilter').value;
+  const rows = log.filter((e) => (!f || e.status === f || (f === 'due' && followUpDue(e))) && (!q || [e.name, e.company, e.role, e.body, e.subject, e.variant].join(' ').toLowerCase().includes(q)));
+  const replies = log.filter(isReply).length;
+  $('#logSummary').textContent = log.length ? `${log.length} sends logged · ${replies} replies${rows.length !== log.length ? ` · showing ${rows.length}` : ''}` : '';
+  if (!log.length) {
+    $('#logList').innerHTML = `<div class="empty">No sends logged yet.<br><span class="small">Grade a message, send it, then hit "Log as sent". Or bring in your history with Import LinkedIn export below.</span></div>`;
+    return;
+  }
+  $('#logList').innerHTML = rows.slice(0, logLimit).map((e) => `
+    <div class="entry" data-id="${e.id}">
+      <div class="l1">
+        <span class="who">${esc(e.name || 'Unknown')}${e.company ? ` <small>· ${esc(e.company)}</small>` : ''}${e.demo ? ' <small>(demo)</small>' : ''}</span>
+        <span class="chip ${gradeColor(e.grade || '-')}">${e.score ?? '-'}</span>
+        <select data-act="status" aria-label="Outcome">${STATUSES.map(([v, l]) => `<option value="${v}" ${e.status === v ? 'selected' : ''}>${l}</option>`).join('')}</select>
+      </div>
+      <div class="l2"><span>${esc(CHANNELS[e.channel]?.short || e.channel)}</span><span>${e.sentAt ? new Date(e.sentAt).toLocaleDateString() : ''}</span>${e.variant ? `<span>${esc(e.variant)}</span>` : ''}${e.role ? `<span>${esc(e.role)}</span>` : ''}
+        <span style="flex:1"></span><a href="#" data-act="toggle">Message</a>${e.followUps ? `<span>↻ ${e.followUps} follow-up${e.followUps > 1 ? 's' : ''}</span>` : ''}${followUpDue(e) ? `<a href="#" data-follow="${e.id}" class="warn">Follow up</a>` : !isReply(e) && e.status !== 'bounced' && (e.followUps || 0) < FOLLOW_DAYS.length ? `<a href="#" data-follow="${e.id}">Follow up</a>` : ''}<a href="#" data-act="reuse">Reuse</a><a href="#" data-act="del" class="${pendingDelete === e.id ? 'warn' : ''}">${pendingDelete === e.id ? 'Confirm delete' : 'Delete'}</a></div>
+      <div class="txt hidden">${e.subject ? `<b>${esc(e.subject)}</b>\n\n` : ''}${esc(e.body)}</div>
+    </div>`).join('') + (rows.length > logLimit ? `<button class="ghost sm" id="moreLog" type="button">Show more (${rows.length - logLimit})</button>` : '');
+  const more = $('#moreLog');
+  if (more) more.onclick = () => { logLimit += 200; renderLog(); };
+}
+$('#logSearch').addEventListener('input', debounce(renderLog, 150));
+$('#logFilter').addEventListener('change', renderLog);
+$('#logList').addEventListener('change', async (e) => {
+  if (e.target.dataset.act !== 'status') return;
+  const id = e.target.closest('.entry').dataset.id;
+  const entry = log.find((x) => x.id === id);
+  entry.status = e.target.value;
+  entry.repliedAt = isReply(entry) ? entry.repliedAt || new Date().toISOString() : null;
+  await saveLog(log); refreshInsights(); renderLog(); renderDue();
+  if (isReply(entry) && entry.name && !people[personKey(entry.name, entry.company)]) toast(`${entry.name} is in your Network now. Add a note about them there.`);
+});
+$('#logList').addEventListener('click', async (e) => {
+  const a = e.target.closest('[data-act]');
+  if (!a || a.tagName === 'SELECT' || a.dataset.follow) return;
+  e.preventDefault();
+  const card = a.closest('.entry');
+  const id = card.dataset.id;
+  if (a.dataset.act === 'toggle') $('.txt', card).classList.toggle('hidden');
+  if (a.dataset.act === 'reuse') {
+    const x = log.find((l) => l.id === id);
+    setChannel(x.channel); $('#subject').value = x.subject || ''; $('#body').value = x.body; $('#rVariant').value = x.variant || '';
+    regrade(); saveDraft(); showTab('grade'); toast('Loaded into the grader');
+  }
+  if (a.dataset.act === 'del') {
+    if (pendingDelete !== id) { pendingDelete = id; renderLog(); setTimeout(() => { if (pendingDelete === id) { pendingDelete = null; renderLog(); } }, 4000); return; }
+    log = log.filter((l) => l.id !== id); pendingDelete = null;
+    await saveLog(log); refreshInsights(); renderLog();
+  }
+});
+
+const LOG_HEADERS = ['sent_at', 'channel', 'name', 'company', 'role', 'variant', 'subject', 'body', 'score', 'grade', 'status', 'replied', 'replied_at', 'notes'];
+$('#exportLog').addEventListener('click', () => {
+  if (!log.length) { toast('Nothing to export yet'); return; }
+  const rows = log.map((e) => ({
+    sent_at: e.sentAt, channel: e.channel, name: e.name, company: e.company, role: e.role, variant: e.variant, subject: e.subject, body: e.body,
+    score: e.score, grade: e.grade, status: e.status, replied: isReply(e) ? 'yes' : e.status === 'sent' ? '' : 'no', replied_at: e.repliedAt || '', notes: e.notes,
+  }));
+  download(`outreach-log-${new Date().toISOString().slice(0, 10)}.csv`, toCSV(rows, LOG_HEADERS));
+});
+
+function normChannel(v, fallback) {
+  const s = (v || '').toLowerCase();
+  if (/note|connect/.test(s)) return 'linkedin_note';
+  if (/linkedin|inmail|li\b|dm/.test(s)) return 'linkedin_msg';
+  if (/mail/.test(s)) return 'email';
+  return fallback;
+}
+function normStatus(o) {
+  const st = (pick(o, ['status', 'outcome', 'result']) || '').toLowerCase().replace(/\s+/g, '_');
+  for (const [v, l] of STATUSES) if (st === v || st === l.toLowerCase().replace(/\s+/g, '_')) return v;
+  if (/offer/.test(st)) return 'offer';
+  if (/interview/.test(st)) return 'interview';
+  if (/referr/.test(st)) return 'referral';
+  if (/coffee/.test(st)) return 'coffee';
+  if (/meeting|call|booked/.test(st)) return 'meeting';
+  if (/positive|interested/.test(st)) return 'positive';
+  if (/bounce/.test(st)) return 'bounced';
+  const rep = (pick(o, ['replied', 'reply', 'responded', 'response', 'got_reply']) || st).toLowerCase();
+  if (/^(y|yes|true|1|replied|reply)$/.test(rep)) return 'replied';
+  if (/^(n|no|false|0|no_reply|none|ignored)$/.test(rep)) return 'no_reply';
+  return 'sent';
+}
+function rowToEntry(o, defaultChannel) {
+  const body = pick(o, ['body', 'message', 'email', 'text', 'content', 'note']);
+  if (!body) return null;
+  const ch = normChannel(pick(o, ['channel', 'type']), defaultChannel);
+  const subject = pick(o, ['subject', 'subject line']);
+  const name = pick(o, ['name', 'full name', 'full_name', 'first name', 'first_name', 'recipient', 'contact']);
+  const company = pick(o, ['company', 'organization', 'company name', 'account']);
+  const r = analyze(body, { subject, channel: ch, ctx: { name, company }, noteLimit: settings.noteLimit });
+  const sent = Date.parse(pick(o, ['sent_at', 'sent', 'date', 'sent date', 'timestamp']));
+  const status = normStatus(o);
+  return {
+    id: uid(), createdAt: new Date().toISOString(), sentAt: Number.isFinite(sent) ? new Date(sent).toISOString() : new Date().toISOString(),
+    channel: ch, subject, body, name, company, role: pick(o, ['role', 'title', 'job title', 'position']), notes: pick(o, ['notes']),
+    variant: pick(o, ['variant', 'version', 'tag', 'template']), score: r.total, grade: r.grade, features: r.features, featuresVersion: 1,
+    status, repliedAt: isReply({ status }) ? pick(o, ['replied_at']) || null : null, imported: true,
+  };
+}
+$('#importLog').addEventListener('change', async (e) => {
+  const file = e.target.files[0]; if (!file) return;
+  const objs = parseCSVObjects(await file.text());
+  const entries = objs.map((o) => rowToEntry(o, 'email')).filter(Boolean);
+  e.target.value = '';
+  if (!entries.length) { toast('No rows with a body/message column found'); return; }
+  log = [...entries, ...log].sort((a, b) => (b.sentAt || '').localeCompare(a.sentAt || ''));
+  await saveLog(log); refreshInsights(); renderLog();
+  toast(`Imported ${entries.length} sends`);
+});
+
+/* ---------------- LinkedIn data export ---------------- */
+let liFiles = null, liParsed = null;
+$('#importLinkedIn').addEventListener('change', async (e) => {
+  const files = [...e.target.files]; e.target.value = '';
+  if (!files.length) return;
+  try {
+    liFiles = {};
+    for (const f of files) {
+      if (/\.zip$/i.test(f.name) || f.type === 'application/zip') Object.assign(liFiles, await readZip(await f.arrayBuffer(), /(messages|connections|invitations)\.csv$/i));
+      else liFiles[f.name] = await f.text();
+    }
+    if (!Object.keys(liFiles).some((k) => /messages|invitations/i.test(k))) { toast('No messages.csv or Invitations.csv in there. Use the full LinkedIn export.'); liFiles = null; return; }
+    renderLinkedInPreview();
+  } catch (err) { toast(err.message || "Couldn't read that file"); liFiles = null; }
+});
+function renderLinkedInPreview(me) {
+  liParsed = parseLinkedInExport(liFiles, { me, waitDays: settings.waitDays });
+  const fresh = dedupeAgainst(log, liParsed.entries);
+  const s = liParsed.stats;
+  const newPeople = liParsed.contacts.filter((c) => !people[c.key]).length;
+  const el = $('#liPreview');
+  el.classList.remove('hidden');
+  el.innerHTML = `<b>LinkedIn export</b>
+    <p class="small" style="margin:6px 0">Found ${s.messages} messages in ${s.conversations} conversations${s.connections ? ` and ${s.connections} connections` : ''}.</p>
+    <ul class="small" style="margin:0 0 6px;padding-left:18px">
+      <li><b>${s.started}</b> conversations you started (${s.replied} got a reply)</li>
+      <li><b>${s.notes}</b> connection request${s.notes === 1 ? '' : 's'} with a note (${s.notesReplied} led to a reply)</li>
+      <li><b>${s.contacts}</b> people you've had a back-and-forth with, for your Network${newPeople < s.contacts ? ` (${newPeople} new)` : ''}</li>
+      ${s.groupSkipped ? `<li class="muted">${s.groupSkipped} group chat${s.groupSkipped === 1 ? '' : 's'} skipped</li>` : ''}
+      ${s.inboundSkipped ? `<li class="muted">${s.inboundSkipped} conversation${s.inboundSkipped === 1 ? '' : 's'} someone else started that you never answered, skipped</li>` : ''}
+    </ul>
+    <label class="small">This is you <select id="liMe">${liParsed.meCandidates.map((n) => `<option ${n === liParsed.me ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></label>
+    <p class="small muted" style="margin:6px 0">${fresh.length} new log entr${fresh.length === 1 ? 'y' : 'ies'} after skipping ones you already logged. Each one gets graded so Insights can compare what got replies.</p>
+    <div class="row gap"><button id="liGo" class="primary sm" type="button">Import</button><button id="liCancel" class="secondary sm" type="button">Cancel</button></div>`;
+  $('#liMe').onchange = () => renderLinkedInPreview($('#liMe').value);
+  $('#liCancel').onclick = () => { el.classList.add('hidden'); liFiles = liParsed = null; };
+  $('#liGo').onclick = () => importLinkedIn();
+}
+async function importLinkedIn() {
+  const fresh = dedupeAgainst(log, liParsed.entries);
+  const now = new Date().toISOString();
+  const added = fresh.map((e) => {
+    const r = analyze(e.body, { subject: e.subject, channel: e.channel, ctx: { name: e.name, company: e.company }, noteLimit: settings.noteLimit });
+    return { id: uid(), createdAt: now, notes: '', variant: e.channel === 'linkedin_note' ? 'li-note-import' : 'li-msg-import', goal: 'cold',
+      score: r.total, grade: r.grade, features: r.features, featuresVersion: 1, imported: true, ...e };
+  });
+  let newPeople = 0;
+  for (const c of liParsed.contacts) {
+    const cur = people[c.key];
+    const touch = { at: c.lastAt, kind: 'message' };
+    if (cur) { if (!(cur.touches || []).some((t) => t.at === c.lastAt)) cur.touches = [...(cur.touches || []), touch]; continue; }
+    newPeople++;
+    people[c.key] = { name: c.name, company: c.company, role: c.role, channel: 'linkedin_msg', status: 'replied', manual: true, addedAt: c.firstAt,
+      touches: [touch], notes: `From LinkedIn: ${c.messages} messages since ${new Date(c.firstAt).toLocaleDateString()}. Last message: "${c.lastBody}"` };
+  }
+  log = [...added, ...log].sort((a, b) => (b.sentAt || '').localeCompare(a.sentAt || ''));
+  await saveLog(log); await set('people', people);
+  $('#liPreview').classList.add('hidden'); liFiles = liParsed = null;
+  refreshInsights(); renderLog(); renderDue();
+  toast(`Imported ${added.length} sends and ${newPeople} Network contacts`);
+}
+
+/* ---------------- Insights ---------------- */
+function refreshInsights() {
+  insights = computeInsights(log, { waitDays: settings.waitDays, noteLimit: settings.noteLimit, channel: 'all' });
+  renderDue();
+}
+
+function renderInsights() {
+  const ch = $('#insChannel').value;
+  const ins = computeInsights(log, { waitDays: settings.waitDays, noteLimit: settings.noteLimit, channel: ch });
+  const el = $('#insights');
+  const demo = log.some((e) => e.demo);
+  if (!ins.total) {
+    el.innerHTML = `<div class="empty">No data yet.<br><span class="small">Log your sends and mark replies. After about 30 sends with outcomes, this tab shows which traits actually get you replies, and the grader starts predicting reply odds from your own results.</span></div>`;
+    return;
+  }
+  const maxRate = Math.max(0.0001, ...ins.buckets.map((b) => b.rate));
+  const progress = Math.min(1, ins.n / 30);
+  el.innerHTML = `
+    ${demo ? `<div class="banner">This includes demo data. <a href="#" id="dropDemo">Remove demo data</a> before you log real sends.</div>` : ''}
+    <div class="kpis">
+      <div class="kpi"><b>${ins.n}</b><span>Sends with outcome</span></div>
+      <div class="kpi"><b>${ins.replies}</b><span>Replies</span></div>
+      <div class="kpi"><b>${pct(ins.rate)}</b><span>Reply rate</span></div>
+      <div class="kpi"><b>${ins.avgReplied != null ? Math.round(ins.avgReplied) : '-'} / ${ins.avgIgnored != null ? Math.round(ins.avgIgnored) : '-'}</b><span>Avg score: replied / not</span></div>
+    </div>
+    ${ins.pending ? `<p class="muted small">${ins.pending} recent sends are still inside the ${settings.waitDays}-day wait and aren't counted yet.${ins.bounced ? ` ${ins.bounced} bounced.` : ''}</p>` : ''}
+    ${!ins.ready ? `<div class="card"><b>Learning unlocks at 30 sends with outcomes and 3 replies.</b> You're at ${ins.n} sends and ${ins.replies} replies.<div class="progress" style="margin-top:8px"><i style="width:${progress * 100}%"></i></div></div>` : ''}
+    <div class="card"><h3>Reply rate by grader score</h3>
+      <table><tr><th>Score</th><th class="num">Sends</th><th class="num">Replies</th><th>Reply rate</th></tr>
+      ${ins.buckets.map((b) => `<tr><td>${b.label}</td><td class="num">${b.n}</td><td class="num">${b.r}</td><td><div class="hbar"><i style="width:${b.n ? (b.rate / maxRate) * 120 : 0}px"></i>${b.n ? pct(b.rate) : '-'}</div></td></tr>`).join('')}
+      </table><p class="muted small">If higher scores don't reply more, the grader is wrong for your audience, and the trait table below shows where.</p></div>
+    <div class="card"><h3>What's landing</h3>
+      ${ins.features.length ? `<table><tr><th>Trait</th><th class="num">With</th><th class="num">Without</th><th>Evidence</th></tr>
+      ${ins.features.map((f) => `<tr><td>${esc(f.label)}</td><td class="num">${pct(f.rate1)} <span class="muted">(${f.n1})</span></td><td class="num">${pct(f.rate0)} <span class="muted">(${f.n0})</span></td><td class="ev-${f.evidence.split(' ')[0]}">${f.evidence}</td></tr>`).join('')}
+      </table><p class="muted small">Reply rate when a message has the trait vs. when it doesn't (number of sends in brackets). "Strong" means the gap is unlikely to be luck.</p>` : '<p class="muted">Needs sends with the message text logged.</p>'}
+    </div>
+    <div class="card"><h3>Job-hunt pipeline</h3><div class="funnel">${ins.funnel.map((s, i) => `<div class="fr"><span>${s.label}</span><i style="width:${ins.funnel[0].n ? Math.max(1, (s.n / ins.funnel[0].n) * 100) : 0}%"></i><span class="num">${s.n}${i ? ` <span class="muted">${ins.funnel[0].n ? Math.round((s.n / ins.funnel[0].n) * 100) : 0}%</span>` : ''}</span></div>`).join('')}</div>
+      <p class="muted small">Update a contact's status in the Log as things move forward (coffee chat, referral, interview, offer).</p></div>
+    ${ins.byGoal.length > 1 || (ins.byGoal[0] && ins.byGoal[0].goal !== 'cold') ? `<div class="card"><h3>By goal</h3><table><tr><th>Goal</th><th class="num">Sends</th><th class="num">Reply rate</th><th class="num">Got to a call</th></tr>
+      ${ins.byGoal.map((g) => `<tr><td>${esc(GOALS[g.goal]?.label || g.goal)}</td><td class="num">${g.n}</td><td class="num">${pct(g.r / g.n)}</td><td class="num">${pct(g.adv / g.n)}</td></tr>`).join('')}</table></div>` : ''}
+    ${ins.variants.length ? `<div class="card"><h3>By version tag</h3><table><tr><th>Version</th><th class="num">Sends</th><th class="num">Replies</th><th class="num">Rate</th></tr>
+      ${ins.variants.map((v) => `<tr><td>${esc(v.variant)}</td><td class="num">${v.n}</td><td class="num">${v.r}</td><td class="num">${pct(v.r / v.n)}</td></tr>`).join('')}</table></div>` : ''}`;
+  const dd = $('#dropDemo');
+  if (dd) dd.onclick = async (e) => { e.preventDefault(); log = log.filter((x) => !x.demo); await saveLog(log); refreshInsights(); renderInsights(); toast('Demo data removed'); };
+}
+$('#insChannel').addEventListener('change', renderInsights);
+$('#copySummary').addEventListener('click', () => {
+  const ins = computeInsights(log, { waitDays: settings.waitDays, noteLimit: settings.noteLimit, channel: $('#insChannel').value });
+  if (!ins.n) { toast('No results to summarize yet'); return; }
+  const hi = ins.buckets[3], lo = ins.buckets[0];
+  const best = ins.features.filter((f) => f.evidence === 'strong' || f.evidence === 'some').slice(0, 3);
+  const lines = [
+    `I sent ${ins.n} cold messages and tracked every reply with a grader I built.`,
+    `Overall reply rate: ${pct(ins.rate)} (${ins.replies} replies).`,
+    hi.n && lo.n ? `Messages my grader scored 90+ got a ${pct(hi.rate)} reply rate vs ${pct(lo.rate)} for those under 60.` : '',
+    ...best.map((f) => `${f.label}: ${pct(f.rate1)} reply rate with it vs ${pct(f.rate0)} without.`),
+  ].filter(Boolean);
+  copy(lines.join('\n'));
+});
+
+/* ---------------- Batch ---------------- */
+let batch = [];
+let stopBatch = false;
+
+function parseBatchText(text, defCh) {
+  const first = text.split('\n')[0].toLowerCase();
+  if (/(^|,)\s*"?(body|message|email|text)"?\s*(,|$)/.test(first)) return parseCSVObjects(text).map((o) => normBatchRow(o, defCh)).filter(Boolean);
+  return text.split(/^\s*-{3,}\s*$/m).map((b) => b.trim()).filter(Boolean).map((b) => {
+    const m = b.match(/^subject:\s*(.+)\n+/i);
+    const body = m ? b.slice(m[0].length).trim() : b;
+    const g = /^\s*(?:hi|hey|hello|dear)\s+([A-Z][a-z]+)/i.exec(body);
+    const name = g && !/^(there|all|team|everyone|sir|madam)$/i.test(g[1]) ? g[1] : '';
+    return { body, subject: m ? m[1].trim() : '', channel: defCh, name, company: '', role: '', raw: {} };
+  });
+}
+function normBatchRow(o, defCh) {
+  const body = pick(o, ['body', 'message', 'email', 'text', 'content', 'note']);
+  if (!body) return null;
+  return {
+    body, subject: pick(o, ['subject', 'subject line']), channel: normChannel(pick(o, ['channel', 'type']), defCh),
+    name: pick(o, ['name', 'full name', 'full_name', 'first name', 'first_name', 'recipient', 'contact']),
+    company: pick(o, ['company', 'organization', 'company name', 'account']), role: pick(o, ['role', 'title', 'job title', 'position']), notes: pick(o, ['notes', 'context', 'research']), raw: o,
+  };
+}
+
+function gradeBatch(rows) {
+  batch = rows.map((r, i) => ({ ...r, i, report: analyze(r.body, { subject: r.subject, channel: r.channel, ctx: { name: r.name, company: r.company, notes: r.notes }, noteLimit: settings.noteLimit }), local: null, claude: null, checked: false, added: false }));
+  updateBatchButtons();
+  renderBatch();
+}
+
+function updateBatchButtons() {
+  const has = batch.length > 0;
+  $('#batchLocal').disabled = !has || !settings.ollamaModel;
+  $('#batchClaude').disabled = !has || !settings.claudeKey;
+  $('#batchExport').disabled = !has;
+  $('#batchToLog').disabled = !has;
+  $('#batchLocal').title = settings.ollamaModel ? '' : 'Set up Ollama in Settings';
+  $('#batchClaude').title = settings.claudeKey ? '' : 'Add a Claude key in Settings';
+}
+
+function renderBatch() {
+  if (!batch.length) { $('#batchTable').innerHTML = ''; $('#batchStatus').textContent = ''; return; }
+  const avg = Math.round(batch.reduce((a, b) => a + b.report.total, 0) / batch.length);
+  const dist = ['A', 'B', 'C', 'D', 'F'].map((g) => `${g}: ${batch.filter((b) => b.report.grade === g).length}`).join(' · ');
+  if (!$('#batchStatus').dataset.busy) $('#batchStatus').textContent = `${batch.length} messages · average score ${avg} · ${dist}`;
+  $('#batchTable').innerHTML = `<div class="batch-wrap"><table>
+    <tr><th><input type="checkbox" id="chkAll" aria-label="Check all" ${batch.every((b) => b.checked) ? "checked" : ""}></th><th>#</th><th class="num">Rules</th><th class="num">Local</th><th class="num">Claude</th><th>Message</th><th>Top fix</th></tr>
+    ${batch.map((b) => `<tr data-i="${b.i}">
+      <td><input type="checkbox" data-chk ${b.checked ? 'checked' : ''} aria-label="Select row ${b.i + 1}"></td>
+      <td class="muted">${b.i + 1}</td>
+      <td class="num"><b class="${gradeColor(b.report.grade)}">${b.report.total}</b></td>
+      <td class="num">${b.local ? (b.local.error ? '<span class="warn" title="' + esc(b.local.error) + '">!</span>' : b.local.score) : '<span class="muted">-</span>'}</td>
+      <td class="num">${b.claude ? (b.claude.error ? '<span class="warn" title="' + esc(b.claude.error) + '">!</span>' : b.claude.score) : '<span class="muted">-</span>'}</td>
+      <td class="msg">${b.name ? `<b>${esc(b.name)}</b>${b.company ? ' · ' + esc(b.company) : ''}<br>` : ''}<span class="clip">${esc(b.body)}</span>
+        ${b.local?.rewrite_body || b.claude?.rewrite_body ? `<a href="#" data-view>View rewrite</a>` : ''}</td>
+      <td class="small">${esc(b.report.fixes[0]?.text || 'Looks good')}</td></tr>
+      <tr class="hidden" data-detail="${b.i}"><td colspan="7">${b.claude?.rewrite_body ? `<b>Claude</b><div class="rewrite">${esc(b.claude.rewrite_body)}</div>` : ''}${b.local?.rewrite_body ? `<b>Local</b><div class="rewrite">${esc(b.local.rewrite_body)}</div>` : ''}</td></tr>`).join('')}
+  </table></div>`;
+  $('#chkAll').onchange = (e) => { batch.forEach((b) => (b.checked = e.target.checked)); renderBatch(); };
+}
+$('#batchTable').addEventListener('change', (e) => {
+  if (!e.target.matches('[data-chk]')) return;
+  const i = +e.target.closest('tr').dataset.i; batch[i].checked = e.target.checked;
+});
+$('#batchTable').addEventListener('click', (e) => {
+  const v = e.target.closest('[data-view]'); if (!v) return;
+  e.preventDefault();
+  const i = v.closest('tr').dataset.i;
+  $(`[data-detail="${i}"]`).classList.toggle('hidden');
+});
+
+$('#batchGrade').addEventListener('click', () => {
+  const rows = parseBatchText($('#batchText').value, $('#batchChannel').value);
+  if (!rows.length) { toast('Paste messages or import a CSV first'); return; }
+  gradeBatch(rows);
+});
+$('#batchFile').addEventListener('change', async (e) => {
+  const file = e.target.files[0]; if (!file) return;
+  const rows = parseCSVObjects(await file.text()).map((o) => normBatchRow(o, $('#batchChannel').value)).filter(Boolean);
+  e.target.value = '';
+  if (!rows.length) { toast('No rows with a body/message column found'); return; }
+  $('#batchText').value = '';
+  gradeBatch(rows);
+  toast(`Loaded ${rows.length} messages`);
+});
+
+async function runBatch(rows, worker, concurrency, label) {
+  stopBatch = false;
+  const st = $('#batchStatus');
+  st.dataset.busy = '1';
+  $('#batchStop').classList.remove('hidden');
+  let done = 0;
+  const queue = [...rows];
+  const tick = () => { st.innerHTML = `<span class="spinner"></span> ${label}: ${done}/${rows.length}`; };
+  tick();
+  const runOne = async () => {
+    while (queue.length && !stopBatch) {
+      const b = queue.shift();
+      await worker(b);
+      done++; tick();
+      if (done % 3 === 0 || !queue.length) renderBatch();
+    }
+  };
+  await Promise.all(Array.from({ length: concurrency }, runOne));
+  delete st.dataset.busy;
+  $('#batchStop').classList.add('hidden');
+  renderBatch();
+  st.textContent = `${label}: ${done}/${rows.length} done${stopBatch ? ' (stopped)' : ''}.`;
+}
+const batchInput = (b) => ({ channel: b.channel, subject: b.subject, body: b.body, ctx: { name: b.name, company: b.company, role: b.role, notes: b.notes }, report: b.report, noteLimit: settings.noteLimit, about: settings.about, findings: settings.useInsights ? topFindings(insights) : [] });
+
+$('#batchLocal').addEventListener('click', async () => {
+  await requestOrigins([ollamaOrigin(settings.ollamaUrl)]);
+  await runBatch(batch, async (b) => {
+    try { b.local = await reviewWithOllama(settings, batchInput(b)); }
+    catch (e) { b.local = { error: e.message }; if (/reach|403|blocked/.test(e.message)) { stopBatch = true; toast(e.message, 6000); } }
+  }, 1, 'Local review');
+  // Pre-check the weakest messages so Claude polishes the ones that need it most.
+  if (!batch.some((b) => b.checked)) {
+    [...batch].sort((a, b) => (a.local?.score ?? a.report.total) - (b.local?.score ?? b.report.total)).slice(0, Math.min(10, batch.length)).forEach((b) => (b.checked = true));
+    renderBatch();
+    toast('Checked the 10 weakest. Hit "Refine checked with Claude" to polish them.', 4000);
+  }
+});
+$('#batchClaude').addEventListener('click', async () => {
+  const perm = requestOrigins(['https://api.anthropic.com/*']);
+  const rows = batch.filter((b) => b.checked);
+  if (!rows.length) { toast('Check the rows you want Claude to refine'); return; }
+  await perm;
+  await runBatch(rows, async (b) => {
+    try { b.claude = await reviewWithClaude(settings, batchInput(b), b.local && !b.local.error ? b.local : undefined); }
+    catch (e) { b.claude = { error: e.message }; if (/key|rate limit|spending cap/i.test(e.message)) { stopBatch = true; toast(e.message, 6000); } }
+  }, 2, 'Claude refine');
+});
+$('#batchStop').addEventListener('click', () => { stopBatch = true; });
+
+$('#batchExport').addEventListener('click', () => {
+  const rows = batch.map((b) => ({
+    ...b.raw, channel: b.channel, name: b.name, company: b.company, subject: b.subject, body: b.body,
+    rule_score: b.report.total, grade: b.report.grade, top_fix: b.report.fixes[0]?.text || '',
+    local_score: b.local?.score ?? '', local_rewrite: b.local?.rewrite_body ?? '',
+    claude_score: b.claude?.score ?? '', claude_rewrite_subject: b.claude?.rewrite_subject ?? '', claude_rewrite: b.claude?.rewrite_body ?? '',
+  }));
+  const headers = [...new Set(rows.flatMap((r) => Object.keys(r)))];
+  download(`batch-grades-${new Date().toISOString().slice(0, 10)}.csv`, toCSV(rows, headers));
+});
+$('#batchToLog').addEventListener('click', async () => {
+  const fresh = batch.filter((b) => !b.added);
+  if (!fresh.length) { toast('Already added'); return; }
+  const entries = fresh.map((b) => rowToEntry({ ...b.raw, body: b.body, subject: b.subject, name: b.name, company: b.company, role: b.role, channel: b.channel }, b.channel)).filter(Boolean);
+  fresh.forEach((b) => (b.added = true));
+  log = [...entries, ...log].sort((a, b) => (b.sentAt || '').localeCompare(a.sentAt || ''));
+  await saveLog(log); refreshInsights();
+  toast(`Added ${entries.length} to the log${entries.some((e) => e.status !== 'sent') ? ' with their outcomes' : ''}`);
+});
+
+/* ---------------- Spending cap ---------------- */
+let spend = { usd: 0, calls: 0 };
+function renderSpend() {
+  const cap = Number(settings.claudeBudget) || 0;
+  $('#spendInfo').textContent = `$${spend.usd.toFixed(2)}${cap ? ` of $${cap.toFixed(2)}` : ''} · ${spend.calls} calls`;
+  $('#spendBar').style.width = cap ? Math.min(100, (spend.usd / cap) * 100) + '%' : '0%';
+  $('#spendBar').style.background = cap && spend.usd >= cap * 0.9 ? 'var(--bad)' : 'var(--accent)';
+}
+// Each call reserves its estimated cost before it starts, so parallel batch
+// calls can't sail past the cap. The reservation is swapped for the real cost after.
+const EST_PER_CALL = { 'claude-sonnet-5-5': 0.012, 'claude-opus-5-5': 0.024, 'claude-haiku-5-5': 0.0008 };
+let reserved = 0;
+setSpendHooks({
+  check: async (model) => {
+    if (!reserved) spend = await get('spend', spend); // pick up spend from other open windows
+    const cap = Number(settings.claudeBudget) || 0;
+    const est = EST_PER_CALL[model] ?? 0.024;
+    if (cap && spend.usd + reserved + est > cap) {
+      throw new AIError(`You've hit your $${cap} Claude spending cap ($${spend.usd.toFixed(2)} spent). Raise it in Settings or switch to Local.`);
+    }
+    reserved += est;
+    return est;
+  },
+  record: async (usd, est = 0) => {
+    reserved = Math.max(0, reserved - est);
+    if (!usd) return;
+    spend = { usd: spend.usd + usd, calls: spend.calls + 1 };
+    renderSpend();
+    await set('spend', spend);
+  },
+});
+$('#claudeBudget').addEventListener('input', debounce(() => { settings.claudeBudget = Math.max(0, +$('#claudeBudget').value || 0); persist(); renderSpend(); }, 300));
+let resetArmed = false;
+$('#resetSpend').addEventListener('click', async () => {
+  if (!resetArmed) { resetArmed = true; $('#resetSpend').textContent = 'Click again to reset'; setTimeout(() => { resetArmed = false; $('#resetSpend').textContent = 'Reset counter'; }, 4000); return; }
+  spend = { usd: 0, calls: 0 }; await set('spend', spend); resetArmed = false; $('#resetSpend').textContent = 'Reset counter'; renderSpend(); toast('Spending counter reset');
+});
+
+/* ---------------- Settings ---------------- */
+$('#claudeModel').innerHTML = CLAUDE_MODELS.map(([v, l]) => `<option value="${v}">${l}</option>`).join('');
+
+function fillSettings() {
+  $$('input[name="mode"]').forEach((r) => (r.checked = r.value === settings.mode));
+  ['claudeKey', 'claudeModel', 'claudeEffort', 'ollamaUrl', 'ollamaModel', 'about'].forEach((k) => ($('#' + k).value = settings[k] ?? ''));
+  $('#noteLimit').value = String(settings.noteLimit);
+  $('#waitDays').value = String(settings.waitDays);
+  $('#useInsights').checked = !!settings.useInsights;
+  applyTheme();
+  $('#autoFacts').checked = !!settings.autoFacts;
+  $('#showTab').checked = settings.showTab !== false;
+  $$('#styleChecks input').forEach((i) => (i.checked = (settings.styles || ['funny', 'work']).includes(i.value)));
+  $('#claudeBudget').value = String(settings.claudeBudget ?? 5);
+  dimSets();
+}
+function dimSets() {
+  const m = settings.mode;
+  $('#claudeSet').classList.toggle('hidden', !(m === 'claude' || m === 'hybrid'));
+  $('#ollamaSet').classList.toggle('hidden', !(m === 'ollama' || m === 'hybrid'));
+}
+async function persist() {
+  await saveSettings(settings);
+  dimSets(); aiHint(); updateBatchButtons(); regrade();
+}
+$$('input[name="mode"]').forEach((r) => r.addEventListener('change', () => {
+  settings.mode = r.value;
+  requestOrigins(originsForMode(r.value));
+  persist();
+}));
+['claudeKey', 'claudeModel', 'claudeEffort', 'ollamaUrl', 'ollamaModel', 'about'].forEach((k) =>
+  $('#' + k).addEventListener('input', debounce(() => { settings[k] = $('#' + k).value.trim(); persist(); }, 300)));
+$('#noteLimit').addEventListener('change', () => { settings.noteLimit = +$('#noteLimit').value; persist(); });
+$('#waitDays').addEventListener('change', () => { settings.waitDays = +$('#waitDays').value; refreshInsights(); persist(); });
+function applyTheme() {
+  const t = settings.theme || 'auto';
+  if (t === 'auto') document.documentElement.removeAttribute('data-theme'); else document.documentElement.dataset.theme = t;
+  $$('#themeSeg button').forEach((b) => b.classList.toggle('on', b.dataset.theme === t));
+}
+$$('#themeSeg button').forEach((b) => b.addEventListener('click', () => { settings.theme = b.dataset.theme; applyTheme(); persist(); }));
+$('#useInsights').addEventListener('change', () => { settings.useInsights = $('#useInsights').checked; persist(); });
+$('#autoFacts').addEventListener('change', () => { settings.autoFacts = $('#autoFacts').checked; persist(); });
+$('#showTab').addEventListener('change', () => { settings.showTab = $('#showTab').checked; persist(); });
+$('#enableSites').addEventListener('click', async () => {
+  const ok = await requestOrigins(['https://www.linkedin.com/*', 'https://mail.google.com/*']);
+  $('#sitesStatus').textContent = ok ? 'On. Reload LinkedIn or Gmail and look for the tab on the right edge.' : 'Not allowed. Try again and click Allow.';
+});
+$$('#styleChecks input').forEach((i) => i.addEventListener('change', () => {
+  settings.styles = $$('#styleChecks input').filter((x) => x.checked).map((x) => x.value);
+  if (!settings.styles.length) { i.checked = true; settings.styles = [i.value]; toast('Keep at least one style'); }
+  persist();
+}));
+
+$('#testClaude').addEventListener('click', async () => {
+  const perm = requestOrigins(['https://api.anthropic.com/*']);
+  settings.claudeKey = $('#claudeKey').value.trim(); settings.claudeModel = $('#claudeModel').value;
+  await persist(); await perm;
+  $('#claudeStatus').innerHTML = '<span class="spinner"></span>';
+  try { const m = await testClaude(settings); $('#claudeStatus').innerHTML = `<span style="color:var(--good)">Works (${esc(m)})</span>`; }
+  catch (e) { $('#claudeStatus').innerHTML = `<span class="warn">${esc(e.message)}</span>`; }
+});
+$('#testOllama').addEventListener('click', async () => {
+  const url = $('#ollamaUrl').value.trim() || 'http://localhost:11434';
+  const perm = requestOrigins([ollamaOrigin(url)]);
+  settings.ollamaUrl = url; await persist(); await perm;
+  $('#ollamaStatus').innerHTML = '<span class="spinner"></span>';
+  try {
+    const models = await listOllamaModels(url);
+    $('#ollamaModels').innerHTML = models.map((m) => `<option value="${esc(m)}">`).join('');
+    if (!settings.ollamaModel && models.length) {
+      settings.ollamaModel = models.find((m) => /qwen|llama|gemma|mistral/i.test(m) && !/embed/i.test(m)) || models[0];
+      $('#ollamaModel').value = settings.ollamaModel; await persist();
+    }
+    $('#ollamaStatus').innerHTML = `<span style="color:var(--good)">Connected · ${models.length} models</span>`;
+  } catch (e) { $('#ollamaStatus').innerHTML = `<span class="warn">${esc(e.message)}</span>`; }
+});
+
+$('#backup').addEventListener('click', () => {
+  const { claudeKey, ...safe } = settings;
+  download(`coldbrew-backup-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify({ version: 2, settings: safe, log, people }, null, 2), 'application/json');
+});
+$('#restore').addEventListener('change', async (e) => {
+  const file = e.target.files[0]; if (!file) return;
+  e.target.value = '';
+  try {
+    const data = JSON.parse(await file.text());
+    if (!Array.isArray(data.log)) throw new Error();
+    const ids = new Set(log.map((x) => x.id));
+    log = [...data.log.filter((x) => !ids.has(x.id)), ...log].sort((a, b) => (b.sentAt || '').localeCompare(a.sentAt || ''));
+    if (data.settings) settings = { ...settings, ...data.settings, claudeKey: settings.claudeKey };
+    if (data.people) { people = { ...data.people, ...people }; await set('people', people); }
+    await saveLog(log); await persist(); fillSettings(); refreshInsights();
+    toast(`Restored ${data.log.length} sends`);
+  } catch { toast("That file isn't a valid backup"); }
+});
+$('#loadDemo').addEventListener('click', async () => {
+  if (log.some((e) => e.demo)) { toast('Demo data is already loaded'); return; }
+  log = [...makeDemoLog(), ...log].sort((a, b) => (b.sentAt || '').localeCompare(a.sentAt || ''));
+  await saveLog(log); refreshInsights(); showTab('insights'); toast('Loaded 200 demo sends. Remove them from the Insights tab.');
+});
+let wipeArmed = false;
+$('#wipe').addEventListener('click', async () => {
+  if (!wipeArmed) { wipeArmed = true; $('#wipe').textContent = 'Click again to delete everything'; setTimeout(() => { wipeArmed = false; $('#wipe').textContent = 'Delete all data'; }, 4000); return; }
+  log = []; people = {}; await saveLog(log); await set('people', {}); await set('draft', null); await set('lastAI', null);
+  wipeArmed = false; $('#wipe').textContent = 'Delete all data';
+  refreshInsights(); toast('All sends deleted. Settings kept.');
+});
+
+/* ---------------- Research: facts you can trust ---------------- */
+function renderResearch() {
+  const n = checkedFacts().length;
+  $('#resSummary').textContent = research.sources.length || research.facts.length
+    ? `${research.sources.length} source${research.sources.length === 1 ? '' : 's'} · ${n} fact${n === 1 ? '' : 's'} checked`
+    : '(pull real facts from their profile)';
+  $('#sourceList').innerHTML = research.sources.map((s, i) => `<li title="${esc(s.url || '')}"><span>${i + 1}. ${esc(s.label || 'Pasted text')} · ${Math.round(s.text.length / 100) / 10}k chars</span><button data-rm-src="${i}" aria-label="Remove source">×</button></li>`).join('');
+  $('#factList').innerHTML = research.facts.map((f, i) => {
+    const usable = f.verified || f.manual;
+    const tag = f.manual ? '<span class="tag">you added</span>' : !f.verified ? '<span class="tag warnt">quote not found, skipped</span>'
+      : f.hook === 'strong' ? '<span class="tag strong">strong hook</span>' : '';
+    return `<li class="${usable ? '' : 'bad'}"><input type="checkbox" data-fact="${i}" ${f.checked && usable ? 'checked' : ''} ${usable ? '' : 'disabled'} aria-label="Use this fact">
+      <div><span class="t">${esc(f.fact)}</span>${tag}${f.quote ? `<q>${esc(f.quote)}</q>` : ''}</div><button class="x" data-rm-fact="${i}" aria-label="Remove fact">×</button></li>`;
+  }).join('');
+  $('#writeVersionsBtn').textContent = `Write ${(settings.styles || ['funny', 'work']).length} versions from ${n ? n + ' checked fact' + (n === 1 ? '' : 's') : 'your notes'}`;
+}
+const saveResearch = () => { renderResearch(); regrade(); saveDraft(); };
+function addSource(src) {
+  research.sources.push(src);
+  if (research.sources.length > 5) research.sources.shift();
+  saveResearch();
+}
+$('#researchBox').addEventListener('click', (e) => {
+  const s = e.target.closest('[data-rm-src]'); const f = e.target.closest('[data-rm-fact]');
+  if (s) { research.sources.splice(+s.dataset.rmSrc, 1); saveResearch(); }
+  if (f) { research.facts.splice(+f.dataset.rmFact, 1); saveResearch(); }
+});
+$('#factList').addEventListener('change', (e) => {
+  const i = e.target.dataset.fact; if (i == null) return;
+  research.facts[+i].checked = e.target.checked; saveResearch();
+});
+$('#pasteSourceBtn').addEventListener('click', () => { $('#pasteSourceWrap').classList.toggle('hidden'); $('#pasteSource').focus(); });
+$('#addSource').addEventListener('click', () => {
+  const t = $('#pasteSource').value.trim();
+  if (t.length < 20) { toast('Paste a bit more text first'); return; }
+  addSource({ label: 'Pasted: ' + t.slice(0, 40).replace(/\s+/g, ' ') + '...', url: '', text: t.slice(0, 15000) });
+  $('#pasteSource').value = ''; $('#pasteSourceWrap').classList.add('hidden');
+});
+$('#grabSource').addEventListener('click', async () => {
+  try {
+    const res = { result: await runOnPage(grabResearch, []) };
+    const g = res && res.result;
+    if (!g || !g.ok) { $('#resStatus').textContent = 'Nothing readable on this page. Select the text you want, then grab again.'; return; }
+    addSource({ label: g.label, url: g.url, text: g.text });
+    $('#resStatus').textContent = `Grabbed ${Math.round(g.text.length / 100) / 10}k characters. Grab more pages (posts, activity, news), then Find facts.`;
+  } catch { $('#resStatus').textContent = "Can't read this page. Select the text and use Paste text instead."; }
+});
+$('#addFact').addEventListener('click', () => {
+  const t = $('#manualFact').value.trim(); if (!t) return;
+  research.facts.push({ fact: t, quote: '', source: 0, hook: 'ok', manual: true, checked: true });
+  $('#manualFact').value = ''; saveResearch();
+});
+$('#manualFact').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); $('#addFact').click(); } });
+$('#workSample').addEventListener('input', debounce(() => { regrade(); saveDraft(); }, 250));
+
+function needsAI() {
+  if (settings.mode === 'rules') { showTab('settings'); toast('Pick an AI engine in Settings first'); return true; }
+  return false;
+}
+$('#findFacts').addEventListener('click', async () => {
+  if (needsAI()) return;
+  const perm = requestOrigins(originsForMode(settings.mode));
+  if (!research.sources.length) { toast('Grab or paste a source first'); return; }
+  await perm;
+  $('#findFacts').disabled = true;
+  $('#resStatus').innerHTML = '<span class="spinner"></span> Reading sources...';
+  try {
+    const c = ctxNow();
+    const { facts, engine } = await extractFacts(settings, { sources: research.sources, name: c.name, company: c.company, role: c.role });
+    const keep = research.facts.filter((f) => f.manual);
+    research.facts = [...facts.map((f) => ({ ...f, checked: f.verified && f.hook !== 'weak' })), ...keep];
+    const bad = facts.filter((f) => !f.verified).length;
+    $('#resStatus').textContent = `${facts.length - bad} verified fact${facts.length - bad === 1 ? '' : 's'}${bad ? `, ${bad} skipped because the quote wasn't on the page` : ''} · ${engine}`;
+    saveResearch();
+  } catch (e) { $('#resStatus').innerHTML = `<span class="warn">${esc(e.message)}</span>`; }
+  finally { $('#findFacts').disabled = false; }
+});
+
+let lastVersions = null;
+$('#writeVersionsBtn').addEventListener('click', async () => {
+  if (needsAI()) return;
+  const perm = requestOrigins(originsForMode(settings.mode));
+  await perm;
+  const out = $('#aiOut');
+  out.classList.remove('hidden'); out.className = 'card ai';
+  out.innerHTML = `<div class="row gap"><span class="spinner"></span><span>Writing ${(settings.styles || ['funny', 'work']).length} versions...</span></div>`;
+  $('#writeVersionsBtn').disabled = true;
+  try {
+    const c = ctxNow();
+    const facts = checkedFacts();
+    const noteFacts = c.notes ? [{ fact: c.notes, quote: '' }] : [];
+    const r = await writeVersions(settings, {
+      channel, ctx: c, facts: [...facts, ...noteFacts], work: c.work, styles: settings.styles || ['funny', 'work'],
+      about: settings.about, noteLimit: settings.noteLimit, findings: settings.useInsights ? topFindings(insights) : [], current: $('#body').value,
+      goal, previous: parentEntry(),
+    });
+    lastVersions = r;
+    set('lastVersions', { r, channel });
+    renderVersions(r);
+  } catch (e) { out.innerHTML = `<div class="warn">${esc(e.message)}</div>`; }
+  finally { $('#writeVersionsBtn').disabled = false; }
+});
+
+function renderVersions(r) {
+  const out = $('#aiOut');
+  out.classList.remove('hidden'); out.className = 'card ai';
+  const c = ctxNow();
+  out.innerHTML = `<div class="meta"><b>${r.versions.length} versions</b><span class="muted small">${esc(r.engine || '')}</span></div>` +
+    r.versions.map((v, i) => {
+      const g = analyze(v.body, { subject: v.subject, channel, goal, ctx: c, noteLimit: settings.noteLimit });
+      const fc = g.factCheck;
+      const over = channel === 'linkedin_note' && v.body.length > settings.noteLimit;
+      const fcHtml = fc.unsupported.length
+        ? `<div class="fc no">Unverified: ${esc(fc.unsupported[0].reasons[0])} in "${esc(fc.unsupported[0].sentence.slice(0, 80))}". Fix before sending.</div>`
+        : fc.active && fc.claims.length ? '<div class="fc ok">✓ Every detail about them matches your facts.</div>' : '';
+      return `<div class="version">
+        <div class="vh"><b>${esc(STYLES[v.style]?.label || v.style)}</b><span class="chip ${gradeColor(g.grade)}">${g.total}</span></div>
+        ${over ? `<p class="warn">${v.body.length}/${settings.noteLimit} characters. Over LinkedIn's limit.</p>` : ''}
+        <div class="rewrite">${v.subject ? `<div class="subj">Subject: ${esc(v.subject)}</div>` : ''}${esc(v.body)}</div>
+        ${fcHtml}
+        ${/\[[^\]]{2,60}\]/.test(v.body) ? '<p class="muted small">Fill in the [brackets] with your real work before sending.</p>' : ''}
+        <div class="row gap wrap" style="margin-top:6px">
+          <button class="primary sm" data-use="${i}" type="button">Use this one</button>
+          <button class="secondary sm" data-copy="${i}" type="button">Copy</button>
+          ${canTouchPage ? `<button class="secondary sm" data-insert="${i}" type="button">Insert into page</button>` : ''}
+        </div></div>`;
+    }).join('');
+  out.onclick = async (e) => {
+    const b = e.target.closest('button'); if (!b) return;
+    const v = r.versions[+(b.dataset.use ?? b.dataset.copy ?? b.dataset.insert)];
+    if (!v) return;
+    if (b.dataset.use != null) {
+      if (channel === 'email' && v.subject) $('#subject').value = v.subject;
+      $('#body').value = v.body; $('#rVariant').value = v.style; $('#recipientBox').open = true;
+      regrade(); saveDraft(); toast(`Using the ${STYLES[v.style]?.label || v.style} version, tagged "${v.style}" for your stats`);
+    } else if (b.dataset.copy != null) copy((v.subject && channel === 'email' ? `Subject: ${v.subject}\n\n` : '') + v.body);
+    else if (b.dataset.insert != null) {
+      try {
+        const res = { result: await runOnPage(insertIntoPage, [channel === 'email' ? v.subject : '', v.body]) };
+        const x = res && res.result;
+        $('#rVariant').value = v.style; saveDraft();
+        toast(x && x.ok ? 'Inserted into ' + x.where : (x && x.reason) || 'Could not insert. Copy it instead.');
+      } catch { toast("Can't edit this page. Copy it instead."); }
+    }
+  };
+}
+
+/* ---------------- Drawer: follow the profile you're looking at ---------------- */
+let syncing = false;
+async function syncWithPage() {
+  if (syncing) return;
+  syncing = true;
+  try {
+    const pc = await runOnPage(pageContext);
+    if (!pc) return;
+    if (pc.personKey && pc.personKey !== research.personKey) {
+      // New person: reset the recipient and research, keep your draft text.
+      research = { sources: [], facts: [], work: $('#workSample').value, personKey: pc.personKey };
+      $('#rName').value = pc.name || ''; $('#rCompany').value = pc.company || ''; $('#rRole').value = pc.role || ''; $('#rNotes').value = '';
+      $('#recipientBox').open = true; $('#researchBox').open = true;
+      if (pc.composer) setChannel(pc.composer); else if (pc.host === 'linkedin') setChannel('linkedin_note');
+      await autoResearch(pc, true);
+    } else if (pc.personKey && pc.personKey === research.personKey && pc.url && !research.sources.some((s) => s.url === pc.url) && pc.isActivity) {
+      await autoResearch(pc, false); // their posts/activity page: add it as another source
+    } else if (pc.composer && pc.composer !== channel) setChannel(pc.composer);
+    renderResearch(); regrade(); saveDraft();
+  } catch { /* page not ready; the next navigation event retries */ }
+  finally { syncing = false; }
+}
+async function autoResearch(pc, isNew) {
+  const g = await runOnPage(grabResearch);
+  if (!g || !g.ok) return;
+  research.sources.push({ label: g.label, url: g.url, text: g.text });
+  if (research.sources.length > 5) research.sources.shift();
+  $('#resStatus').textContent = isNew ? `Loaded ${pc.name || 'this profile'}.` : 'Added their activity page as a source.';
+  toast(isNew ? `Loaded ${pc.name || 'profile'}` : 'Added this page to research');
+  if (settings.autoFacts && settings.mode !== 'rules') $('#findFacts').click();
+}
+
+/* ---------------- Boot ---------------- */
+$('#swapTable').innerHTML = '<tr><th>Swap this</th><th></th><th>For this</th></tr>' + SWAPS.map(([a, b]) => `<tr><td class="from">${esc(a)}</td><td>→</td><td class="to">${esc(b)}</td></tr>`).join('');
+try { $('#appVersion').textContent = 'v' + ext.runtime.getManifest().version; } catch {}
+(async function boot() {
+  settings = await getSettings();
+  log = await getLog();
+  people = await get('people', {}) || {};
+  spend = await get('spend', spend);
+  refreshInsights();
+  fillSettings();
+  renderSpend();
+  aiHint();
+  updateBatchButtons();
+  const d = await get('draft', null);
+  if (d) { fields.forEach((f) => ($('#' + f).value = d[f] || '')); if (d.body || d.rName) $('#recipientBox').open = !!(d.rName || d.rCompany); }
+  if (d) { goal = GOALS[d.goal] ? d.goal : 'cold'; $('#goal').value = goal; followParent = d.followParent || null; checkinKey = d.checkinKey || null; }
+  if (d && d.research) { research = { sources: [], facts: [], work: '', ...d.research }; $('#workSample').value = research.work || ''; }
+  renderResearch(); renderFollowBanner(); renderDue();
+  setChannel(d?.channel || 'email');
+  const la = await get('lastAI', null);
+  if (la && la.r && d && la.body === d.body) { lastAI = la.r; renderAI(la.r); }
+  const startTab = isFull ? (location.hash.slice(1) || 'grade') : await get('lastTab', 'grade');
+  showTab(['grade', 'log', 'network', 'insights', 'settings'].includes(startTab) ? startTab : startTab === 'batch' ? 'log' : 'grade');
+  if (startTab === 'batch') $('#batchBox').open = true;
+  if (isPopup) $('#body').focus();
+  if (isPanel) {
+    pageEvents.push((d) => { if (d.event === 'navigated' || d.event === 'opened') syncWithPage(); });
+    syncWithPage();
+  }
+})();
