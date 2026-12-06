@@ -49,7 +49,16 @@ function objects(text, mustHave) {
 }
 const normUrl = (u) => (u || '').toLowerCase().replace(/^https?:\/\/(www\.)?/, '').replace(/[?#].*$/, '').replace(/\/+$/, '');
 const stripHtml = (s) => (s || '').replace(/<br\s*\/?>/gi, '\n').replace(/<\/p>\s*<p>/gi, '\n\n').replace(/<[^>]+>/g, '')
-  .replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").trim();
+  .replace(/&#x([0-9a-f]+);/gi, (_, h) => String.fromCodePoint(parseInt(h, 16))).replace(/&#(\d+);/g, (_, d) => String.fromCodePoint(+d))
+  .replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'")
+  .replace(/[ \t\u00a0]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+// "Kim Ray, Bo Fox" -> two names, but "Jane Doe, MBA" stays one (credentials have no space).
+const splitNames = (to) => (to || '').split(/\s*,\s*/).reduce((a, part) => {
+  if (!part) return a;
+  if (a.length && !/\s/.test(part)) a[a.length - 1] += `, ${part}`; else a.push(part);
+  return a;
+}, []);
+const isPerson = (url) => !url || /\/in\//.test(url);
 const MONTHS = { jan: 0, feb: 1, mar: 2, apr: 3, may: 4, jun: 5, jul: 6, aug: 7, sep: 8, oct: 9, nov: 10, dec: 11 };
 export function parseDate(s) {
   if (!s) return NaN;
@@ -72,19 +81,24 @@ const iso = (t) => new Date(t).toISOString();
 // files: { 'messages.csv': text, 'Connections.csv': text, 'Invitations.csv': text } (any subset; names are matched loosely)
 export function parseLinkedInExport(files, { me = '', now = Date.now(), waitDays = 5 } = {}) {
   const find = (re) => Object.entries(files).find(([k]) => re.test(k))?.[1] || '';
-  const msgs = objects(find(/^messages\.csv$/i) || find(/messages/i), 'conversation id')
+  let junk = 0;
+  const msgs = objects(find(/^messages\.csv$/i) || find(/(^|[^a-z_])messages\.csv$/i), 'conversation id')
     .filter((m) => !/draft/i.test(m['folder'] || '') && !/^(true|yes)$/i.test(m['is message draft'] || ''))
-    .map((m) => ({ conv: m['conversation id'], title: m['conversation title'], from: m['from'], fromUrl: normUrl(m['sender profile url']),
+    .map((m) => ({ conv: m['conversation id'], title: m['conversation title'] || '', from: m['from'], fromUrl: normUrl(m['sender profile url']),
       to: m['to'], toUrls: (m['recipient profile urls'] || '').split(/[,;\s]+/).map(normUrl).filter(Boolean),
-      t: parseDate(m['date']), subject: m['subject'], body: stripHtml(m['content']), folder: m['folder'] || '' }))
-    .filter((m) => Number.isFinite(m.t) && m.body);
+      t: parseDate(m['date']), subject: m['subject'], body: stripHtml(m['content']), folder: m['folder'] || '', attach: !!m['attachments'] }))
+    .filter((m) => Number.isFinite(m.t) && (m.body || m.attach))
+    .filter((m) => { const bad = /spam/i.test(m.folder) || /sponsored/i.test(m.title) || !isPerson(m.fromUrl); if (bad) junk++; return !bad; });
   const conns = objects(find(/connections\.csv$/i), 'first name');
   const invites = objects(find(/invitations\.csv$/i), 'direction');
 
-  // Who you are: the sender who shows up in the most conversations.
+  // Who you are: Profile.csv if it's there, else the sender who shows up in the most conversations.
+  const prof = objects(find(/^profile\.csv$/i), 'first name')[0];
+  const profName = prof ? `${prof['first name'] || ''} ${prof['last name'] || ''}`.trim() : '';
   const senderConvs = {};
   for (const m of msgs) (senderConvs[m.from] ||= new Set()).add(m.conv);
-  const candidates = Object.entries(senderConvs).sort((a, b) => b[1].size - a[1].size).map(([n]) => n).filter(Boolean);
+  let candidates = Object.entries(senderConvs).sort((a, b) => b[1].size - a[1].size).map(([n]) => n).filter(Boolean);
+  if (profName && senderConvs[profName]) candidates = [profName, ...candidates.filter((n) => n !== profName)];
   const meName = me || candidates[0] || '';
   const meUrls = new Set(msgs.filter((m) => m.from === meName).map((m) => m.fromUrl).filter(Boolean));
   const isMe = (name, url) => (url && meUrls.has(url)) || (!!name && name === meName);
@@ -106,19 +120,30 @@ export function parseLinkedInExport(files, { me = '', now = Date.now(), waitDays
   let groupSkipped = 0, inboundSkipped = 0;
   for (const list of convs.values()) {
     list.sort((a, b) => a.t - b.t);
-    const others = new Map();
+    // Everyone else in the thread, matched by profile URL first, then by name.
+    const others = [];
+    const add = (name, url) => {
+      if ((url && meUrls.has(url)) || (!url && name === meName)) return;
+      const hit = others.find((o) => (url && o.url === url) || (name && o.name.toLowerCase() === name.toLowerCase()));
+      if (hit) { hit.url ||= url; hit.name ||= name; } else others.push({ name: name || '', url: url || '' });
+    };
     for (const m of list) {
-      if (!isMe(m.from, m.fromUrl)) others.set(m.fromUrl || m.from, { name: m.from, url: m.fromUrl });
-      else (m.to || '').split(/\s*,\s*/).forEach((n, i) => { if (n && n !== meName) others.set(m.toUrls[i] || n, { name: n, url: m.toUrls[i] || '' }); });
+      if (!isMe(m.from, m.fromUrl)) { add(m.from, m.fromUrl); continue; }
+      const urls = m.toUrls.filter((u) => !meUrls.has(u));
+      const names = splitNames(m.to).filter((n) => n !== meName);
+      if (urls.length === 1 && names.length <= 1) add(names[0] || m.to, urls[0]);
+      else if (urls.length) urls.forEach((u, i) => add(names[i] || '', u));
+      else names.forEach((n) => add(n, ''));
     }
-    if (others.size !== 1) { groupSkipped++; continue; }
-    const other = [...others.values()][0];
+    if (others.length !== 1) { groupSkipped++; continue; }
+    const other = others[0];
     const conn = lookup(other.name, other.url);
-    const name = other.name || conn?.name || '';
+    const name = conn?.name || other.name || '';
     if (!name || /linkedin/i.test(name)) continue;
     const mine = list.filter((m) => isMe(m.from, m.fromUrl));
     const theirs = list.filter((m) => !isMe(m.from, m.fromUrl));
     const first = list[0];
+    if (isMe(first.from, first.fromUrl) && !first.body) continue; // opened with only an attachment: nothing to grade
     const base = { name, company: conn?.company || '', role: conn?.role || '', profileUrl: other.url || conn?.url || '' };
     if (isMe(first.from, first.fromUrl)) {
       // You started it: that's an outreach send with a known outcome.
@@ -140,12 +165,15 @@ export function parseLinkedInExport(files, { me = '', now = Date.now(), waitDays
         seenPeople.add(key);
         const last = list[list.length - 1];
         contacts.push({ key, ...base, messages: list.length, firstAt: iso(first.t), lastAt: iso(last.t),
-          startedByYou: isMe(first.from, first.fromUrl), lastBody: last.body.slice(0, 160) });
+          startedByYou: isMe(first.from, first.fromUrl), lastBody: (last.body || '(attachment)').slice(0, 160) });
       }
     }
   }
 
-  // Connection requests you sent with a note.
+  // Connection requests you sent with a note. Index their messages to you by URL and name.
+  const inbound = new Map();
+  for (const m of msgs) if (!isMe(m.from, m.fromUrl)) for (const k of [m.fromUrl, (m.from || '').toLowerCase()]) if (k) (inbound.get(k) || inbound.set(k, []).get(k)).push(m.t);
+  const firstAfter = (url, name, t) => { const ts = [...(inbound.get(url) || []), ...(inbound.get(name.toLowerCase()) || [])].filter((x) => x > t); return ts.length ? Math.min(...ts) : null; };
   const notes = [];
   for (const v of invites) {
     if (!/out/i.test(v['direction'] || '') || !(v['message'] || '').trim()) continue;
@@ -154,20 +182,26 @@ export function parseLinkedInExport(files, { me = '', now = Date.now(), waitDays
     const t = parseDate(v['sent at']);
     if (!name || !Number.isFinite(t)) continue;
     const conn = lookup(name, url);
-    const conv = [...convs.values()].find((l) => l.some((m) => !isMe(m.from, m.fromUrl) && (m.fromUrl === url || m.from === name) && m.t > t));
-    const reply = conv && conv.find((m) => !isMe(m.from, m.fromUrl) && m.t > t);
+    const replyAt = firstAfter(url, name, t);
     notes.push({
-      name, company: conn?.company || '', role: conn?.role || '', profileUrl: url, channel: 'linkedin_note', subject: '',
+      name: conn?.name || name, company: conn?.company || '', role: conn?.role || '', profileUrl: url || conn?.url || '', channel: 'linkedin_note', subject: '',
       body: stripHtml(v['message']), sentAt: iso(t), accepted: !!conn,
-      status: reply ? 'replied' : now - t > waitDays * DAY ? 'no_reply' : 'sent', repliedAt: reply ? iso(reply.t) : null, source: 'linkedin-export',
+      status: replyAt ? 'replied' : now - t > waitDays * DAY ? 'no_reply' : 'sent', repliedAt: replyAt ? iso(replyAt) : null, source: 'linkedin-export',
     });
+  }
+
+  // An accepted note often shows up again as the first message of the chat. Keep the note, drop the copy.
+  const same = (a, b) => a.replace(/\s+/g, ' ').trim().slice(0, 120) === b.replace(/\s+/g, ' ').trim().slice(0, 120);
+  for (let i = entries.length - 1; i >= 0; i--) {
+    const e = entries[i];
+    if (notes.some((n) => (n.profileUrl ? n.profileUrl === e.profileUrl : n.name === e.name) && same(n.body, e.body))) entries.splice(i, 1);
   }
 
   return {
     me: meName, meCandidates: candidates.slice(0, 5),
     entries: [...entries, ...notes].sort((a, b) => b.sentAt.localeCompare(a.sentAt)), contacts,
     stats: { messages: msgs.length, conversations: convs.size, started: entries.length, replied: entries.filter((e) => e.status === 'replied').length,
-      notes: notes.length, notesReplied: notes.filter((n) => n.status === 'replied').length, contacts: contacts.length, connections: conns.length, groupSkipped, inboundSkipped },
+      notes: notes.length, notesReplied: notes.filter((n) => n.status === 'replied').length, contacts: contacts.length, connections: conns.length, groupSkipped, inboundSkipped, junk },
   };
 }
 

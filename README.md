@@ -70,7 +70,8 @@ Request your data from LinkedIn (**Settings & Privacy > Data privacy > Get a cop
 - Connection requests you sent **with a note** come in as LinkedIn notes.
 - Company and role come from your connections list.
 - Anyone you've had a real back-and-forth with goes into **Network**, with when you last talked.
-- Group chats and messages you never answered are skipped. Importing the same file twice adds nothing.
+- Group chats and messages you never answered are skipped, and so are ads, company pages, spam and drafts. Importing the same file twice adds nothing.
+- Works on the raw export exactly as LinkedIn sends it: the .zip (Basic or Complete, or both at once) or the loose CSVs. It figures out which person is you from your profile, keeps names like "Jane Doe, MBA" in one piece, counts replies that were only an attachment, and doesn't double-count a connection note that later shows up as a message.
 - Every imported message gets graded, so Insights can show what actually got replies before you ever used Coldbrew.
 
 ## What it does
