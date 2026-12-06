@@ -62,6 +62,7 @@ Getting a reply is the start. The **Network** tab holds everyone who wrote back 
 - **Keep warm / check-in** goal: graded on giving, not asking. It flags "just checking in" with nothing in it, and flags job asks.
 - **Recruiting-season nudge:** set the month full-time applications open at their company, and Coldbrew reminds you the month before to ask how new-grad hiring looks.
 - Check-ins are stored per person and don't count as new cold sends, so your reply-rate stats stay clean.
+- **Faces:** when you open someone's LinkedIn profile with Coldbrew, it saves their photo and their current company's logo, and shows them next to their name in Network and Log. Everyone else at that company gets the logo too. Anyone without a photo gets their initials. Images are shrunk to a few KB and stay on your computer. You can turn this off in Settings.
 
 ## Bring in your LinkedIn history
 

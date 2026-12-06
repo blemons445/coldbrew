@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Coldbrew",
-  "version": "1.7.2",
+  "version": "1.8.0",
   "description": "Grade, research, and track your cold emails and LinkedIn notes. Built for students chasing internships and full-time offers.",
   "icons": {
     "16": "icons/icon-16.png",
@@ -28,6 +28,7 @@
     "http://localhost/*",
     "http://127.0.0.1/*",
     "https://www.linkedin.com/*",
+    "https://media.licdn.com/*",
     "https://mail.google.com/*"
   ],
   "optional_host_permissions": [

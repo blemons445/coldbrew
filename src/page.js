@@ -140,6 +140,20 @@ export function pageContext() {
       out.isActivity = /\/recent-activity\//.test(location.pathname);
       const h1 = document.querySelector('main h1');
       if (h1) out.name = h1.innerText.trim();
+      // Their photo and current company logo live in the same top card as their name.
+      const card = (h1 && (h1.closest('section') || h1.parentElement?.parentElement?.parentElement)) || null;
+      if (card) {
+        const src = (i) => i.currentSrc || i.src || '';
+        const ph = [...card.querySelectorAll('img')].find((i) => /profile-displayphoto/.test(src(i)));
+        if (ph) out.photo = src(ph);
+        const lg = [...card.querySelectorAll('img')].find((i) => /company-logo/.test(src(i)));
+        if (lg) {
+          out.logo = src(lg);
+          const btn = lg.closest('button, a');
+          const label = ((btn && btn.getAttribute('aria-label')) || '').replace(/^current company:\s*/i, '').replace(/\.\s*click.*$/i, '').trim();
+          out.logoCompany = label || (lg.alt || '').replace(/\s*logo$/i, '').trim();
+        }
+      }
       const hl = document.querySelector('main .text-body-medium.break-words');
       if (hl) {
         const full = hl.innerText.trim();
@@ -154,6 +168,9 @@ export function pageContext() {
     if (!out.name) {
       const t = document.querySelector('.msg-entity-lockup__entity-title, .msg-overlay-bubble-header__title');
       if (t) out.name = t.innerText.trim();
+      const head = document.querySelector('.msg-thread, .msg-overlay-conversation-bubble');
+      const ph = head && [...head.querySelectorAll('img')].find((i) => /profile-displayphoto/.test(i.currentSrc || i.src || ''));
+      if (ph && out.name) out.photo = ph.currentSrc || ph.src;
     }
   } else if (host === 'gmail') {
     const body = [...document.querySelectorAll('div[aria-label="Message Body"][contenteditable="true"]')].pop();

@@ -107,6 +107,51 @@ function originsForMode(mode) {
   return o;
 }
 
+/* ---------------- Faces: profile photos + company logos ---------------- */
+// Saved as small data URLs so they keep working after LinkedIn's image links expire.
+let faces = { people: {}, logos: {} };
+const faceKey = (name) => (name || '').toLowerCase().split(',')[0].normalize('NFKD').replace(/[^\p{L}\s'-]/gu, '').replace(/\s+/g, ' ').trim();
+const logoKey = (co) => (co || '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').replace(/\b(inc|llc|ltd|corp|corporation|co|company)\b/g, '').trim();
+const initials = (name) => faceKey(name).split(' ').filter(Boolean).map((w) => w[0]).slice(0, 2).join('').toUpperCase() || '?';
+const hue = (s) => [...(s || '')].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 360, 7);
+function avatar(name, company, cls = '') {
+  const f = faces.people[faceKey(name)], l = faces.logos[logoKey(company)];
+  return `<span class="av ${cls}" aria-hidden="true">${f ? `<img src="${f.photo}" alt="">` : `<span class="ini" style="--h:${hue(faceKey(name))}">${esc(initials(name))}</span>`}${l ? `<img class="logo" src="${l.logo}" alt="">` : ''}</span>`;
+}
+async function shrinkImage(url, size, bg) {
+  const r = await fetch(url, { credentials: 'omit' });
+  if (!r.ok) throw new Error('image ' + r.status);
+  const bmp = await createImageBitmap(await r.blob());
+  const c = document.createElement('canvas'); c.width = c.height = size;
+  const x = c.getContext('2d');
+  if (bg) { x.fillStyle = bg; x.fillRect(0, 0, size, size); }
+  const s = Math.min(bmp.width, bmp.height);
+  x.drawImage(bmp, (bmp.width - s) / 2, (bmp.height - s) / 2, s, s, 0, 0, size, size);
+  return c.toDataURL('image/jpeg', 0.85);
+}
+async function captureFaces(pc) {
+  if (settings.savePhotos === false || !pc || !pc.name) return;
+  let changed = false;
+  const month = 30 * 864e5, now = Date.now();
+  const k = faceKey(pc.name), cur = faces.people[k];
+  if (pc.photo && k && (!cur || now - Date.parse(cur.at) > month || cur.slug !== pc.personKey)) {
+    try { faces.people[k] = { photo: await shrinkImage(pc.photo, 96, '#ffffff'), slug: pc.personKey || '', at: new Date().toISOString() }; changed = true; } catch {}
+  }
+  const co = pc.company || pc.logoCompany, lk = logoKey(co);
+  if (pc.logo && lk && (!faces.logos[lk] || now - Date.parse(faces.logos[lk].at) > month)) {
+    try { faces.logos[lk] = { logo: await shrinkImage(pc.logo, 48, '#ffffff'), name: co, at: new Date().toISOString() }; changed = true; } catch {}
+  }
+  if (!changed) return;
+  await set('faces', faces);
+  renderRecFace();
+  if ($('#tab-network').classList.contains('on')) renderNetwork();
+  if ($('#tab-log').classList.contains('on')) renderLog();
+}
+function renderRecFace() {
+  const n = $('#rName').value.trim();
+  $('#recFace').innerHTML = n ? avatar(n, $('#rCompany').value.trim(), 'av-xs') : '';
+}
+
 /* ---------------- Tabs ---------------- */
 function showTab(name) {
   $$('.tabs button').forEach((b) => b.classList.toggle('on', b.dataset.tab === name));
@@ -186,6 +231,7 @@ function regrade() {
   } else $('#counter').textContent = `${c.words || 0} words`;
   const ctx = ctxNow();
   $('#recSummary').textContent = [ctx.name, ctx.company].filter(Boolean).join(' · ') || '(optional, improves the score)';
+  renderRecFace();
   renderResult(r);
 }
 
@@ -446,7 +492,7 @@ function renderNetwork() {
     && (!f || (f === 'due' && p.due) || (f === 'recruit' && p.recruitDue) || (f === 'quiet' && p.quiet)));
   $('#netList').innerHTML = rows.length ? rows.map((p) => `
     <div class="person" data-key="${esc(p.key)}">
-      <div class="top"><span class="who">${esc(p.name)}${p.company ? ` <span class="muted">· ${esc(p.company)}</span>` : ''}</span><span class="stagechip">${esc(STAGE_LABEL[p.status] || 'Contact')}</span></div>
+      <div class="top">${avatar(p.name, p.company)}<span class="who">${esc(p.name)}${p.company ? ` <span class="muted">· ${esc(p.company)}</span>` : ''}</span><span class="stagechip">${esc(STAGE_LABEL[p.status] || 'Contact')}</span></div>
       <div class="when">${p.since >= 999 ? 'No contact logged yet' : `Last talked ${p.since}d ago`} · ${p.due ? '<span class="due">Check-in due</span>' : `next check-in in ${p.nextIn}d`}${p.quiet ? ' · gone quiet' : ''}</div>
       ${p.recruitDue ? `<div class="recruit">Full-time applications at ${esc(p.company || 'their company')} usually open in ${MONTHS[p.recruitMonth - 1]}. Good time to ask how new-grad hiring looks this year. <a href="#" data-checkin="${esc(p.key)}" data-recruit="1">Write it</a></div>` : ''}
       ${p.remember ? `<div class="small muted">Remember: ${esc(p.remember.length > 110 ? p.remember.slice(0, 107) + '...' : p.remember)}</div>` : ''}
@@ -547,7 +593,7 @@ function renderLog() {
   $('#logList').innerHTML = rows.slice(0, logLimit).map((e) => `
     <div class="entry" data-id="${e.id}">
       <div class="l1">
-        <span class="who">${esc(e.name || 'Unknown')}${e.company ? ` <small>· ${esc(e.company)}</small>` : ''}${e.demo ? ' <small>(demo)</small>' : ''}</span>
+        ${avatar(e.name || '', e.company, 'av-sm')}<span class="who">${esc(e.name || 'Unknown')}${e.company ? ` <small>· ${esc(e.company)}</small>` : ''}${e.demo ? ' <small>(demo)</small>' : ''}</span>
         <span class="chip ${gradeColor(e.grade || '-')}">${e.score ?? '-'}</span>
         <select data-act="status" aria-label="Outcome">${STATUSES.map(([v, l]) => `<option value="${v}" ${e.status === v ? 'selected' : ''}>${l}</option>`).join('')}</select>
       </div>
@@ -977,6 +1023,7 @@ function fillSettings() {
   $('#useInsights').checked = !!settings.useInsights;
   applyTheme();
   $('#autoFacts').checked = !!settings.autoFacts;
+  $('#savePhotos').checked = settings.savePhotos !== false;
   $('#showTab').checked = settings.showTab !== false;
   $$('#styleChecks input').forEach((i) => (i.checked = (settings.styles || ['funny', 'work']).includes(i.value)));
   $('#claudeBudget').value = String(settings.claudeBudget ?? 5);
@@ -1008,9 +1055,10 @@ function applyTheme() {
 $$('#themeSeg button').forEach((b) => b.addEventListener('click', () => { settings.theme = b.dataset.theme; applyTheme(); persist(); }));
 $('#useInsights').addEventListener('change', () => { settings.useInsights = $('#useInsights').checked; persist(); });
 $('#autoFacts').addEventListener('change', () => { settings.autoFacts = $('#autoFacts').checked; persist(); });
+$('#savePhotos').addEventListener('change', () => { settings.savePhotos = $('#savePhotos').checked; persist(); });
 $('#showTab').addEventListener('change', () => { settings.showTab = $('#showTab').checked; persist(); });
 $('#enableSites').addEventListener('click', async () => {
-  const ok = await requestOrigins(['https://www.linkedin.com/*', 'https://mail.google.com/*']);
+  const ok = await requestOrigins(['https://www.linkedin.com/*', 'https://media.licdn.com/*', 'https://mail.google.com/*']);
   $('#sitesStatus').textContent = ok ? 'On. Reload LinkedIn or Gmail and look for the tab on the right edge.' : 'Not allowed. Try again and click Allow.';
 });
 $$('#styleChecks input').forEach((i) => i.addEventListener('change', () => {
@@ -1045,7 +1093,7 @@ $('#testOllama').addEventListener('click', async () => {
 
 $('#backup').addEventListener('click', () => {
   const { claudeKey, ...safe } = settings;
-  download(`coldbrew-backup-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify({ version: 2, settings: safe, log, people }, null, 2), 'application/json');
+  download(`coldbrew-backup-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify({ version: 2, settings: safe, log, people, faces }, null, 2), 'application/json');
 });
 $('#restore').addEventListener('change', async (e) => {
   const file = e.target.files[0]; if (!file) return;
@@ -1057,6 +1105,7 @@ $('#restore').addEventListener('change', async (e) => {
     log = [...data.log.filter((x) => !ids.has(x.id)), ...log].sort((a, b) => (b.sentAt || '').localeCompare(a.sentAt || ''));
     if (data.settings) settings = { ...settings, ...data.settings, claudeKey: settings.claudeKey };
     if (data.people) { people = { ...data.people, ...people }; await set('people', people); }
+    if (data.faces) { faces = { people: { ...data.faces.people, ...faces.people }, logos: { ...data.faces.logos, ...faces.logos } }; await set('faces', faces); }
     await saveLog(log); await persist(); fillSettings(); refreshInsights();
     toast(`Restored ${data.log.length} sends`);
   } catch { toast("That file isn't a valid backup"); }
@@ -1069,7 +1118,7 @@ $('#loadDemo').addEventListener('click', async () => {
 let wipeArmed = false;
 $('#wipe').addEventListener('click', async () => {
   if (!wipeArmed) { wipeArmed = true; $('#wipe').textContent = 'Click again to delete everything'; setTimeout(() => { wipeArmed = false; $('#wipe').textContent = 'Delete all data'; }, 4000); return; }
-  log = []; people = {}; await saveLog(log); await set('people', {}); await set('draft', null); await set('lastAI', null);
+  log = []; people = {}; faces = { people: {}, logos: {} }; await saveLog(log); await set('people', {}); await set('faces', faces); await set('draft', null); await set('lastAI', null);
   wipeArmed = false; $('#wipe').textContent = 'Delete all data';
   refreshInsights(); toast('All sends deleted. Settings kept.');
 });
@@ -1229,6 +1278,7 @@ async function syncWithPage() {
   try {
     const pc = await runOnPage(pageContext);
     if (!pc) return;
+    captureFaces(pc);
     if (pc.personKey && pc.personKey !== research.personKey) {
       // New person: reset the recipient and research, keep your draft text.
       research = { sources: [], facts: [], work: $('#workSample').value, personKey: pc.personKey };
@@ -1260,6 +1310,7 @@ try { $('#appVersion').textContent = 'v' + ext.runtime.getManifest().version; } 
   settings = await getSettings();
   log = await getLog();
   people = await get('people', {}) || {};
+  faces = { people: {}, logos: {}, ...(await get('faces', null) || {}) };
   spend = await get('spend', spend);
   refreshInsights();
   fillSettings();
