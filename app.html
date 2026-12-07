@@ -91,8 +91,9 @@
     <section id="tab-log" class="tab">
       <div class="row gap wrap">
         <input id="logSearch" type="search" placeholder="Search name, company, text" class="grow">
-        <select id="logFilter" aria-label="Filter by status"><option value="">All statuses</option></select>
+        <select id="logSort" aria-label="Sort"><option value="newest">Newest first</option><option value="oldest">Oldest first</option><option value="due">Follow-ups due first</option><option value="score_hi">Highest score</option><option value="score_lo">Lowest score</option><option value="name">Name A to Z</option></select>
       </div>
+      <div id="logChips" class="fchips" role="group" aria-label="Show only"></div>
       <div id="weekBox" class="box"></div>
       <p id="logSummary" class="muted small"></p>
       <div id="undoBox" class="row gap hidden small"><span id="undoText" class="muted"></span><button id="undoImport" class="secondary sm" type="button">Undo this import</button></div>

@@ -473,7 +473,7 @@ document.addEventListener('click', (e) => {
   const f = e.target.closest('[data-follow]');
   if (f) { e.preventDefault(); startFollowUp(f.dataset.follow); }
   const d = e.target.closest('[data-due]');
-  if (d) { $('#logFilter').value = 'due'; renderLog(); }
+  if (d) { logGroup = 'due'; renderLog(); }
 });
 
 /* ---------------- Network: keep warm ---------------- */
@@ -578,14 +578,48 @@ document.addEventListener('click', (e) => {
 });
 
 /* ---------------- Log ---------------- */
-$('#logFilter').innerHTML += '<option value="due">Follow-ups due</option>' + STATUSES.map(([v, l]) => `<option value="${v}">${l}</option>`).join('');
+// One-click filters, each with a count. Empty ones hide, except All.
+const LOG_GROUPS = [
+  ['all', 'All', () => true],
+  ['due', 'Follow up due', (e) => followUpDue(e)],
+  ['waiting', 'Waiting', (e) => e.status === 'sent'],
+  ['no_reply', 'No reply', (e) => e.status === 'no_reply'],
+  ['replied', 'Replied', (e) => isReply(e)],
+  ['chat', 'Chat booked or done', (e) => e.status === 'meeting' || e.status === 'coffee'],
+  ['further', 'Referral, interview or offer', (e) => ['referral', 'interview', 'offer'].includes(e.status)],
+  ['bounced', 'Bounced', (e) => e.status === 'bounced'],
+];
+const LOG_SORTS = {
+  newest: (a, b) => (b.sentAt || '').localeCompare(a.sentAt || ''),
+  oldest: (a, b) => (a.sentAt || '').localeCompare(b.sentAt || ''),
+  due: (a, b) => (followUpDue(b) - followUpDue(a)) || (a.lastTouchAt || a.sentAt || '').localeCompare(b.lastTouchAt || b.sentAt || ''),
+  score_hi: (a, b) => (b.score ?? -1) - (a.score ?? -1),
+  score_lo: (a, b) => (a.score ?? 101) - (b.score ?? 101),
+  name: (a, b) => (a.name || '~').localeCompare(b.name || '~'),
+};
+let logGroup = 'all';
+function renderLogChips() {
+  $('#logChips').innerHTML = LOG_GROUPS.map(([k, label, fn]) => {
+    const n = log.filter(fn).length;
+    if (k !== 'all' && !n && logGroup !== k) return '';
+    return `<button type="button" data-group="${k}" class="${logGroup === k ? 'on' : ''}" aria-pressed="${logGroup === k}">${label}<b>${n}</b></button>`;
+  }).join('');
+}
+$('#logChips').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-group]'); if (!b) return;
+  logGroup = logGroup === b.dataset.group ? 'all' : b.dataset.group; logLimit = 100; renderLog();
+});
+$('#logSort').addEventListener('change', () => { set('logSort', $('#logSort').value); renderLog(); });
+get('logSort', 'newest').then((v) => { if (LOG_SORTS[v]) $('#logSort').value = v; });
 let logLimit = 100;
 let pendingDelete = null;
 
 function renderLog() {
   const q = $('#logSearch').value.trim().toLowerCase();
-  const f = $('#logFilter').value;
-  const rows = log.filter((e) => (!f || e.status === f || (f === 'due' && followUpDue(e))) && (!q || [e.name, e.company, e.role, e.body, e.subject, e.variant].join(' ').toLowerCase().includes(q)));
+  renderLogChips();
+  const inGroup = (LOG_GROUPS.find(([k]) => k === logGroup) || LOG_GROUPS[0])[2];
+  const rows = log.filter((e) => inGroup(e) && (!q || [e.name, e.company, e.role, e.body, e.subject, e.variant].join(' ').toLowerCase().includes(q)))
+    .sort(LOG_SORTS[$('#logSort').value] || LOG_SORTS.newest);
   const replies = log.filter(isReply).length;
   $('#logSummary').textContent = log.length ? `${log.length} sends logged · ${replies} replies${rows.length !== log.length ? ` · showing ${rows.length}` : ''}` : '';
   if (!log.length) {
@@ -607,7 +641,6 @@ function renderLog() {
   if (more) more.onclick = () => { logLimit += 200; renderLog(); };
 }
 $('#logSearch').addEventListener('input', debounce(renderLog, 150));
-$('#logFilter').addEventListener('change', renderLog);
 $('#logList').addEventListener('change', async (e) => {
   if (e.target.dataset.act !== 'status') return;
   const id = e.target.closest('.entry').dataset.id;
