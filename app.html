@@ -94,6 +94,7 @@
         <select id="logFilter" aria-label="Filter by status"><option value="">All statuses</option></select>
       </div>
       <p id="logSummary" class="muted small"></p>
+      <div id="undoBox" class="row gap hidden small"><span id="undoText" class="muted"></span><button id="undoImport" class="secondary sm" type="button">Undo this import</button></div>
       <div id="liPreview" class="box hidden"></div>
       <details class="box" id="batchBox"><summary><b>Grade a list at once</b> <span class="muted">(paste or import many messages)</span></summary>
         <p class="muted small">Grade a whole list at once. Paste messages separated by a line with <code>---</code>, or import a CSV with a <code>body</code> column (optional: <code>subject</code>, <code>name</code>, <code>company</code>, <code>role</code>, <code>channel</code>, <code>replied</code>, <code>sent_at</code>).</p>

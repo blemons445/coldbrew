@@ -5,7 +5,7 @@ import { parseCSVObjects, toCSV, pick } from './csv.js';
 import { grabFromPage, insertIntoPage, grabResearch, pageContext } from './page.js';
 import { ext, isExtension, get, set, getSettings, saveSettings, getLog, saveLog } from './storage.js';
 import { makeDemoLog } from './demo.js';
-import { readZip, parseLinkedInExport, dedupeAgainst } from './linkedin.js';
+import { readZip, parseLinkedInExport, dedupeAgainst, updatesFor } from './linkedin.js';
 import { buildNetwork, networkHealth, personKey, CADENCES, MONTHS, CHECKIN_IDEAS } from './network.js';
 
 const $ = (s, el = document) => el.querySelector(s);
@@ -689,9 +689,34 @@ $('#importLog').addEventListener('change', async (e) => {
   const entries = objs.map((o) => rowToEntry(o, 'email')).filter(Boolean);
   e.target.value = '';
   if (!entries.length) { toast('No rows with a body/message column found'); return; }
-  log = [...entries, ...log].sort((a, b) => (b.sentAt || '').localeCompare(a.sentAt || ''));
+  const fresh = dedupeAgainst(log, entries);
+  if (!fresh.length) { toast(`All ${entries.length} rows are already in your log`); return; }
+  await snapshotBeforeImport(`CSV (${file.name})`);
+  log = [...fresh, ...log].sort((a, b) => (b.sentAt || '').localeCompare(a.sentAt || ''));
   await saveLog(log); refreshInsights(); renderLog();
-  toast(`Imported ${entries.length} sends`);
+  toast(`Imported ${fresh.length} sends${fresh.length < entries.length ? ` (skipped ${entries.length - fresh.length} already in your log)` : ''}`);
+});
+
+/* ---------------- Undo the last import ---------------- */
+// Every import saves what the log and Network looked like right before it, so one click puts it back.
+async function snapshotBeforeImport(label) {
+  await set('undoImport', { label, at: new Date().toISOString(), log: JSON.parse(JSON.stringify(log)), people: JSON.parse(JSON.stringify(people)) });
+  renderUndo();
+}
+let undoArmed = false;
+async function renderUndo() {
+  const u = await get('undoImport', null);
+  $('#undoBox').classList.toggle('hidden', !u);
+  if (u) $('#undoText').textContent = `Last import: ${u.label}, ${new Date(u.at).toLocaleString()}.`;
+}
+$('#undoImport').addEventListener('click', async () => {
+  if (!undoArmed) { undoArmed = true; $('#undoImport').textContent = 'Click again to undo'; setTimeout(() => { undoArmed = false; $('#undoImport').textContent = 'Undo this import'; }, 4000); return; }
+  undoArmed = false; $('#undoImport').textContent = 'Undo this import';
+  const u = await get('undoImport', null); if (!u) return;
+  log = u.log; people = u.people;
+  await saveLog(log); await set('people', people); await set('undoImport', null);
+  refreshInsights(); renderLog(); renderDue(); renderUndo();
+  toast('Import undone. Your log is back to how it was before.');
 });
 
 /* ---------------- LinkedIn data export ---------------- */
@@ -712,6 +737,8 @@ $('#importLinkedIn').addEventListener('change', async (e) => {
 function renderLinkedInPreview(me) {
   liParsed = parseLinkedInExport(liFiles, { me, waitDays: settings.waitDays });
   const fresh = dedupeAgainst(log, liParsed.entries);
+  const upd = updatesFor(log, liParsed.entries);
+  const nowReplied = upd.filter((u) => u.patch.status === 'replied').length;
   const s = liParsed.stats;
   const newPeople = liParsed.contacts.filter((c) => !people[c.key]).length;
   const el = $('#liPreview');
@@ -727,14 +754,17 @@ function renderLinkedInPreview(me) {
       ${s.junk ? `<li class="muted">${s.junk} ads, company pages and spam messages, skipped</li>` : ''}
     </ul>
     <label class="small">This is you <select id="liMe">${liParsed.meCandidates.map((n) => `<option ${n === liParsed.me ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></label>
-    <p class="small muted" style="margin:6px 0">${fresh.length} new log entr${fresh.length === 1 ? 'y' : 'ies'} after skipping ones you already logged. Each one gets graded so Insights can compare what got replies.</p>
+    <p class="small muted" style="margin:6px 0">${fresh.length} new log entr${fresh.length === 1 ? 'y' : 'ies'} after skipping ones you already have${upd.length ? `, and ${upd.length} you already have will be updated${nowReplied ? ` (${nowReplied} got a reply since)` : ''}` : ''}. New ones get graded so Insights can compare what got replies.</p>
     <div class="row gap"><button id="liGo" class="primary sm" type="button">Import</button><button id="liCancel" class="secondary sm" type="button">Cancel</button></div>`;
   $('#liMe').onchange = () => renderLinkedInPreview($('#liMe').value);
   $('#liCancel').onclick = () => { el.classList.add('hidden'); liFiles = liParsed = null; };
   $('#liGo').onclick = () => importLinkedIn();
 }
 async function importLinkedIn() {
+  await snapshotBeforeImport('LinkedIn export');
   const fresh = dedupeAgainst(log, liParsed.entries);
+  const upd = updatesFor(log, liParsed.entries);
+  for (const u of upd) Object.assign(u.entry, u.patch);
   const now = new Date().toISOString();
   const added = fresh.map((e) => {
     const r = analyze(e.body, { subject: e.subject, channel: e.channel, ctx: { name: e.name, company: e.company }, noteLimit: settings.noteLimit });
@@ -754,7 +784,7 @@ async function importLinkedIn() {
   await saveLog(log); await set('people', people);
   $('#liPreview').classList.add('hidden'); liFiles = liParsed = null;
   refreshInsights(); renderLog(); renderDue();
-  toast(`Imported ${added.length} sends and ${newPeople} Network contacts`);
+  toast(`Imported ${added.length} sends and ${newPeople} Network contacts${upd.length ? `, updated ${upd.length}` : ''}`);
 }
 
 /* ---------------- Insights ---------------- */
@@ -1118,9 +1148,9 @@ $('#loadDemo').addEventListener('click', async () => {
 let wipeArmed = false;
 $('#wipe').addEventListener('click', async () => {
   if (!wipeArmed) { wipeArmed = true; $('#wipe').textContent = 'Click again to delete everything'; setTimeout(() => { wipeArmed = false; $('#wipe').textContent = 'Delete all data'; }, 4000); return; }
-  log = []; people = {}; faces = { people: {}, logos: {} }; await saveLog(log); await set('people', {}); await set('faces', faces); await set('draft', null); await set('lastAI', null);
+  log = []; people = {}; faces = { people: {}, logos: {} }; await set('undoImport', null); renderUndo(); await saveLog(log); await set('people', {}); await set('faces', faces); await set('draft', null); await set('lastAI', null);
   wipeArmed = false; $('#wipe').textContent = 'Delete all data';
-  refreshInsights(); toast('All sends deleted. Settings kept.');
+  refreshInsights(); toast('Everything deleted: sends, Network, photos. Settings kept.');
 });
 
 /* ---------------- Research: facts you can trust ---------------- */
@@ -1321,7 +1351,7 @@ try { $('#appVersion').textContent = 'v' + ext.runtime.getManifest().version; } 
   if (d) { fields.forEach((f) => ($('#' + f).value = d[f] || '')); if (d.body || d.rName) $('#recipientBox').open = !!(d.rName || d.rCompany); }
   if (d) { goal = GOALS[d.goal] ? d.goal : 'cold'; $('#goal').value = goal; followParent = d.followParent || null; checkinKey = d.checkinKey || null; }
   if (d && d.research) { research = { sources: [], facts: [], work: '', ...d.research }; $('#workSample').value = research.work || ''; }
-  renderResearch(); renderFollowBanner(); renderDue();
+  renderResearch(); renderFollowBanner(); renderDue(); renderUndo();
   setChannel(d?.channel || 'email');
   const la = await get('lastAI', null);
   if (la && la.r && d && la.body === d.body) { lastAI = la.r; renderAI(la.r); }

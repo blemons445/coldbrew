@@ -205,9 +205,42 @@ export function parseLinkedInExport(files, { me = '', now = Date.now(), waitDays
   };
 }
 
-// Skip anything already in the log (same person, same channel, same day, or same text).
+// Same send = same person, same channel, same day, or the same text.
+const sendKey = (e) => `${(e.name || '').toLowerCase()}|${e.channel}|${(e.sentAt || '').slice(0, 10)}`;
+const textKey = (e) => (e.body || '').replace(/\s+/g, ' ').trim().slice(0, 120);
+function matcher(log) {
+  const byKey = new Map(), byText = new Map();
+  for (const e of log) { byKey.set(sendKey(e), e); if (textKey(e)) byText.set(textKey(e), e); }
+  return (e) => byKey.get(sendKey(e)) || (textKey(e) && byText.get(textKey(e))) || null;
+}
+
+// Skip anything already in the log, including repeats inside the same file.
 export function dedupeAgainst(log, entries) {
-  const seen = new Set(log.map((e) => `${(e.name || '').toLowerCase()}|${e.channel}|${(e.sentAt || '').slice(0, 10)}`));
-  const bodies = new Set(log.map((e) => (e.body || '').trim().slice(0, 120)));
-  return entries.filter((e) => !seen.has(`${e.name.toLowerCase()}|${e.channel}|${e.sentAt.slice(0, 10)}`) && !bodies.has(e.body.trim().slice(0, 120)));
+  const find = matcher(log), seen = new Set();
+  return entries.filter((e) => {
+    if (find(e)) return false;
+    const k = sendKey(e), t = textKey(e);
+    if (seen.has(k) || (t && seen.has('t:' + t))) return false;
+    seen.add(k); if (t) seen.add('t:' + t);
+    return true;
+  });
+}
+
+// For sends already in the log: what a newer export knows that the log doesn't yet
+// (they replied since, or it's now past the wait and still no reply). Never downgrades,
+// and leaves alone anything you've moved past "replied" yourself.
+const RANK = { sent: 0, no_reply: 1, replied: 2 };
+export function updatesFor(log, entries) {
+  const find = matcher(log), out = [], done = new Set();
+  for (const e of entries) {
+    const cur = find(e);
+    if (!cur || done.has(cur) || !(cur.status in RANK) || !(e.status in RANK)) continue;
+    const patch = {};
+    if (RANK[e.status] > RANK[cur.status]) { patch.status = e.status; if (e.repliedAt) patch.repliedAt = e.repliedAt; }
+    if ((e.followUps || 0) > (cur.followUps || 0) && cur.status !== 'replied') {
+      patch.followUps = e.followUps; patch.touches = e.touches; patch.lastTouchAt = e.lastTouchAt;
+    }
+    if (Object.keys(patch).length) { done.add(cur); out.push({ entry: cur, patch }); }
+  }
+  return out;
 }

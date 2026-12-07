@@ -48,3 +48,22 @@ test('older sample export still imports the same way', async () => {
   assert.ok(r.entries.length > 0);
   assert.equal(r.me, 'Alex Student');
 });
+
+test('a newer export updates sends you already imported instead of duplicating them', async () => {
+  const { updatesFor } = await import('../src/linkedin.js');
+  const files = await load('Complete_LinkedInDataExport_12-06-2026.zip');
+  const first = parseLinkedInExport(files, { now: NOW });
+  // Pretend Sam hadn't replied at the first import, then did by the second.
+  const log = first.entries.map((e) => ({ ...e }));
+  const later = first.entries.map((e) => (e.name === 'Sam Ortiz' ? { ...e, status: 'replied', repliedAt: '2026-12-01T00:00:00.000Z' } : e));
+  assert.equal(dedupeAgainst(log, later).length, 0);
+  const upd = updatesFor(log, later);
+  assert.equal(upd.length, 1);
+  assert.equal(upd[0].entry.name, 'Sam Ortiz');
+  assert.equal(upd[0].patch.status, 'replied');
+  // Something you moved further yourself is never pulled back.
+  log.find((e) => e.name === 'Jane Doe, MBA').status = 'meeting';
+  assert.equal(updatesFor(log, first.entries).length, 0);
+  // Repeats inside one file only count once.
+  assert.equal(dedupeAgainst([], [...first.entries, ...first.entries]).length, first.entries.length);
+});
