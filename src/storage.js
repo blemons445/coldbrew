@@ -33,6 +33,7 @@ export const DEFAULT_SETTINGS = {
   about: '',
   useInsights: true,
   theme: 'auto',
+  textSize: 'large',
   claudeBudget: 5,
   autoFacts: true,
   savePhotos: true,

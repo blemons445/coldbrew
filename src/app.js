@@ -1144,7 +1144,7 @@ function fillSettings() {
   $('#noteLimit').value = String(settings.noteLimit);
   $('#waitDays').value = String(settings.waitDays);
   $('#useInsights').checked = !!settings.useInsights;
-  applyTheme();
+  applyTheme(); applySize();
   $('#autoFacts').checked = !!settings.autoFacts;
   $('#savePhotos').checked = settings.savePhotos !== false;
   $('#showTab').checked = settings.showTab !== false;
@@ -1178,6 +1178,14 @@ function applyTheme() {
   $$('#themeSeg button').forEach((b) => b.classList.toggle('on', b.dataset.theme === t));
 }
 $$('#themeSeg button').forEach((b) => b.addEventListener('click', () => { settings.theme = b.dataset.theme; applyTheme(); persist(); }));
+// Text size scales the whole app, so every label, button and list grows together.
+const TEXT_ZOOM = { normal: 1, large: 1.15, larger: 1.3 };
+function applySize() {
+  const s = TEXT_ZOOM[settings.textSize] ? settings.textSize : 'large';
+  document.documentElement.style.zoom = String(TEXT_ZOOM[s]);
+  $$('#sizeSeg button').forEach((b) => { b.classList.toggle('on', b.dataset.size === s); b.setAttribute('aria-checked', String(b.dataset.size === s)); });
+}
+$$('#sizeSeg button').forEach((b) => b.addEventListener('click', () => { settings.textSize = b.dataset.size; applySize(); persist(); }));
 $('#useInsights').addEventListener('change', () => { settings.useInsights = $('#useInsights').checked; persist(); });
 $('#autoFacts').addEventListener('change', () => { settings.autoFacts = $('#autoFacts').checked; persist(); });
 $('#savePhotos').addEventListener('change', () => { settings.savePhotos = $('#savePhotos').checked; persist(); });
