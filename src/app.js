@@ -5,7 +5,7 @@ import { parseCSVObjects, toCSV, pick } from './csv.js';
 import { grabFromPage, insertIntoPage, grabResearch, pageContext } from './page.js';
 import { ext, isExtension, get, set, getSettings, saveSettings, getLog, saveLog } from './storage.js';
 import { makeDemoLog } from './demo.js';
-import { readZip, parseLinkedInExport, dedupeAgainst } from './linkedin.js';
+import { readZip, parseLinkedInExport, dedupeAgainst, updatesFor } from './linkedin.js';
 import { buildNetwork, networkHealth, personKey, CADENCES, MONTHS, CHECKIN_IDEAS } from './network.js';
 
 const $ = (s, el = document) => el.querySelector(s);
@@ -107,6 +107,51 @@ function originsForMode(mode) {
   return o;
 }
 
+/* ---------------- Faces: profile photos + company logos ---------------- */
+// Saved as small data URLs so they keep working after LinkedIn's image links expire.
+let faces = { people: {}, logos: {} };
+const faceKey = (name) => (name || '').toLowerCase().split(',')[0].normalize('NFKD').replace(/[^\p{L}\s'-]/gu, '').replace(/\s+/g, ' ').trim();
+const logoKey = (co) => (co || '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').replace(/\b(inc|llc|ltd|corp|corporation|co|company)\b/g, '').trim();
+const initials = (name) => faceKey(name).split(' ').filter(Boolean).map((w) => w[0]).slice(0, 2).join('').toUpperCase() || '?';
+const hue = (s) => [...(s || '')].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 360, 7);
+function avatar(name, company, cls = '') {
+  const f = faces.people[faceKey(name)], l = faces.logos[logoKey(company)];
+  return `<span class="av ${cls}" aria-hidden="true">${f ? `<img src="${f.photo}" alt="">` : `<span class="ini" style="--h:${hue(faceKey(name))}">${esc(initials(name))}</span>`}${l ? `<img class="logo" src="${l.logo}" alt="">` : ''}</span>`;
+}
+async function shrinkImage(url, size, bg) {
+  const r = await fetch(url, { credentials: 'omit' });
+  if (!r.ok) throw new Error('image ' + r.status);
+  const bmp = await createImageBitmap(await r.blob());
+  const c = document.createElement('canvas'); c.width = c.height = size;
+  const x = c.getContext('2d');
+  if (bg) { x.fillStyle = bg; x.fillRect(0, 0, size, size); }
+  const s = Math.min(bmp.width, bmp.height);
+  x.drawImage(bmp, (bmp.width - s) / 2, (bmp.height - s) / 2, s, s, 0, 0, size, size);
+  return c.toDataURL('image/jpeg', 0.85);
+}
+async function captureFaces(pc) {
+  if (settings.savePhotos === false || !pc || !pc.name) return;
+  let changed = false;
+  const month = 30 * 864e5, now = Date.now();
+  const k = faceKey(pc.name), cur = faces.people[k];
+  if (pc.photo && k && (!cur || now - Date.parse(cur.at) > month || cur.slug !== pc.personKey)) {
+    try { faces.people[k] = { photo: await shrinkImage(pc.photo, 96, '#ffffff'), slug: pc.personKey || '', at: new Date().toISOString() }; changed = true; } catch {}
+  }
+  const co = pc.company || pc.logoCompany, lk = logoKey(co);
+  if (pc.logo && lk && (!faces.logos[lk] || now - Date.parse(faces.logos[lk].at) > month)) {
+    try { faces.logos[lk] = { logo: await shrinkImage(pc.logo, 48, '#ffffff'), name: co, at: new Date().toISOString() }; changed = true; } catch {}
+  }
+  if (!changed) return;
+  await set('faces', faces);
+  renderRecFace();
+  if ($('#tab-network').classList.contains('on')) renderNetwork();
+  if ($('#tab-log').classList.contains('on')) renderLog();
+}
+function renderRecFace() {
+  const n = $('#rName').value.trim();
+  $('#recFace').innerHTML = n ? avatar(n, $('#rCompany').value.trim(), 'av-xs') : '';
+}
+
 /* ---------------- Tabs ---------------- */
 function showTab(name) {
   $$('.tabs button').forEach((b) => b.classList.toggle('on', b.dataset.tab === name));
@@ -130,7 +175,7 @@ $('#openFull').addEventListener('click', () => {
 });
 // File pickers close extension popups, so send imports to the full view.
 $$('.filebtn').forEach((l) => l.addEventListener('click', (e) => {
-  if (isPopup) { e.preventDefault(); openFull(l.closest('.tab').id.replace('tab-', '')); }
+  if (isPopup) { e.preventDefault(); set('importHint', true); openFull(l.closest('.tab').id.replace('tab-', '')); }
 }));
 
 /* ---------------- Grade ---------------- */
@@ -186,6 +231,7 @@ function regrade() {
   } else $('#counter').textContent = `${c.words || 0} words`;
   const ctx = ctxNow();
   $('#recSummary').textContent = [ctx.name, ctx.company].filter(Boolean).join(' · ') || '(optional, improves the score)';
+  renderRecFace();
   renderResult(r);
 }
 
@@ -446,7 +492,7 @@ function renderNetwork() {
     && (!f || (f === 'due' && p.due) || (f === 'recruit' && p.recruitDue) || (f === 'quiet' && p.quiet)));
   $('#netList').innerHTML = rows.length ? rows.map((p) => `
     <div class="person" data-key="${esc(p.key)}">
-      <div class="top"><span class="who">${esc(p.name)}${p.company ? ` <span class="muted">· ${esc(p.company)}</span>` : ''}</span><span class="stagechip">${esc(STAGE_LABEL[p.status] || 'Contact')}</span></div>
+      <div class="top">${avatar(p.name, p.company)}<span class="who">${esc(p.name)}${p.company ? ` <span class="muted">· ${esc(p.company)}</span>` : ''}</span><span class="stagechip">${esc(STAGE_LABEL[p.status] || 'Contact')}</span></div>
       <div class="when">${p.since >= 999 ? 'No contact logged yet' : `Last talked ${p.since}d ago`} · ${p.due ? '<span class="due">Check-in due</span>' : `next check-in in ${p.nextIn}d`}${p.quiet ? ' · gone quiet' : ''}</div>
       ${p.recruitDue ? `<div class="recruit">Full-time applications at ${esc(p.company || 'their company')} usually open in ${MONTHS[p.recruitMonth - 1]}. Good time to ask how new-grad hiring looks this year. <a href="#" data-checkin="${esc(p.key)}" data-recruit="1">Write it</a></div>` : ''}
       ${p.remember ? `<div class="small muted">Remember: ${esc(p.remember.length > 110 ? p.remember.slice(0, 107) + '...' : p.remember)}</div>` : ''}
@@ -547,7 +593,7 @@ function renderLog() {
   $('#logList').innerHTML = rows.slice(0, logLimit).map((e) => `
     <div class="entry" data-id="${e.id}">
       <div class="l1">
-        <span class="who">${esc(e.name || 'Unknown')}${e.company ? ` <small>· ${esc(e.company)}</small>` : ''}${e.demo ? ' <small>(demo)</small>' : ''}</span>
+        ${avatar(e.name || '', e.company, 'av-sm')}<span class="who">${esc(e.name || 'Unknown')}${e.company ? ` <small>· ${esc(e.company)}</small>` : ''}${e.demo ? ' <small>(demo)</small>' : ''}</span>
         <span class="chip ${gradeColor(e.grade || '-')}">${e.score ?? '-'}</span>
         <select data-act="status" aria-label="Outcome">${STATUSES.map(([v, l]) => `<option value="${v}" ${e.status === v ? 'selected' : ''}>${l}</option>`).join('')}</select>
       </div>
@@ -639,33 +685,71 @@ function rowToEntry(o, defaultChannel) {
 }
 $('#importLog').addEventListener('change', async (e) => {
   const file = e.target.files[0]; if (!file) return;
-  const objs = parseCSVObjects(await file.text());
+  // Picked a LinkedIn export with this button? Send it to the LinkedIn importer instead.
+  const isZip = /\.zip$/i.test(file.name) || /zip/.test(file.type);
+  const text = isZip ? '' : await file.text();
+  if (isZip || /^\W*conversation id,|,direction,|^\W*first name,last name,url/im.test(text.slice(0, 2000))) {
+    e.target.value = '';
+    await loadLinkedInFiles([file]);
+    return;
+  }
+  const objs = parseCSVObjects(text);
   const entries = objs.map((o) => rowToEntry(o, 'email')).filter(Boolean);
   e.target.value = '';
   if (!entries.length) { toast('No rows with a body/message column found'); return; }
-  log = [...entries, ...log].sort((a, b) => (b.sentAt || '').localeCompare(a.sentAt || ''));
+  const fresh = dedupeAgainst(log, entries);
+  if (!fresh.length) { toast(`All ${entries.length} rows are already in your log`); return; }
+  await snapshotBeforeImport(`CSV (${file.name})`);
+  log = [...fresh, ...log].sort((a, b) => (b.sentAt || '').localeCompare(a.sentAt || ''));
   await saveLog(log); refreshInsights(); renderLog();
-  toast(`Imported ${entries.length} sends`);
+  toast(`Imported ${fresh.length} sends${fresh.length < entries.length ? ` (skipped ${entries.length - fresh.length} already in your log)` : ''}`);
+});
+
+/* ---------------- Undo the last import ---------------- */
+// Every import saves what the log and Network looked like right before it, so one click puts it back.
+async function snapshotBeforeImport(label) {
+  await set('undoImport', { label, at: new Date().toISOString(), log: JSON.parse(JSON.stringify(log)), people: JSON.parse(JSON.stringify(people)) });
+  renderUndo();
+}
+let undoArmed = false;
+async function renderUndo() {
+  const u = await get('undoImport', null);
+  $('#undoBox').classList.toggle('hidden', !u);
+  if (u) $('#undoText').textContent = `Last import: ${u.label}, ${new Date(u.at).toLocaleString()}.`;
+}
+$('#undoImport').addEventListener('click', async () => {
+  if (!undoArmed) { undoArmed = true; $('#undoImport').textContent = 'Click again to undo'; setTimeout(() => { undoArmed = false; $('#undoImport').textContent = 'Undo this import'; }, 4000); return; }
+  undoArmed = false; $('#undoImport').textContent = 'Undo this import';
+  const u = await get('undoImport', null); if (!u) return;
+  log = u.log; people = u.people;
+  await saveLog(log); await set('people', people); await set('undoImport', null);
+  refreshInsights(); renderLog(); renderDue(); renderUndo();
+  toast('Import undone. Your log is back to how it was before.');
 });
 
 /* ---------------- LinkedIn data export ---------------- */
 let liFiles = null, liParsed = null;
 $('#importLinkedIn').addEventListener('change', async (e) => {
   const files = [...e.target.files]; e.target.value = '';
+  await loadLinkedInFiles(files);
+});
+async function loadLinkedInFiles(files) {
   if (!files.length) return;
   try {
     liFiles = {};
     for (const f of files) {
-      if (/\.zip$/i.test(f.name) || f.type === 'application/zip') Object.assign(liFiles, await readZip(await f.arrayBuffer(), /(messages|connections|invitations)\.csv$/i));
+      if (/\.zip$/i.test(f.name) || /zip/.test(f.type)) Object.assign(liFiles, await readZip(await f.arrayBuffer(), /(messages|connections|invitations|profile)\.csv$/i));
       else liFiles[f.name] = await f.text();
     }
     if (!Object.keys(liFiles).some((k) => /messages|invitations/i.test(k))) { toast('No messages.csv or Invitations.csv in there. Use the full LinkedIn export.'); liFiles = null; return; }
     renderLinkedInPreview();
   } catch (err) { toast(err.message || "Couldn't read that file"); liFiles = null; }
-});
+}
 function renderLinkedInPreview(me) {
   liParsed = parseLinkedInExport(liFiles, { me, waitDays: settings.waitDays });
   const fresh = dedupeAgainst(log, liParsed.entries);
+  const upd = updatesFor(log, liParsed.entries);
+  const nowReplied = upd.filter((u) => u.patch.status === 'replied').length;
   const s = liParsed.stats;
   const newPeople = liParsed.contacts.filter((c) => !people[c.key]).length;
   const el = $('#liPreview');
@@ -678,16 +762,20 @@ function renderLinkedInPreview(me) {
       <li><b>${s.contacts}</b> people you've had a back-and-forth with, for your Network${newPeople < s.contacts ? ` (${newPeople} new)` : ''}</li>
       ${s.groupSkipped ? `<li class="muted">${s.groupSkipped} group chat${s.groupSkipped === 1 ? '' : 's'} skipped</li>` : ''}
       ${s.inboundSkipped ? `<li class="muted">${s.inboundSkipped} conversation${s.inboundSkipped === 1 ? '' : 's'} someone else started that you never answered, skipped</li>` : ''}
+      ${s.junk ? `<li class="muted">${s.junk} ads, company pages and spam messages, skipped</li>` : ''}
     </ul>
     <label class="small">This is you <select id="liMe">${liParsed.meCandidates.map((n) => `<option ${n === liParsed.me ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></label>
-    <p class="small muted" style="margin:6px 0">${fresh.length} new log entr${fresh.length === 1 ? 'y' : 'ies'} after skipping ones you already logged. Each one gets graded so Insights can compare what got replies.</p>
+    <p class="small muted" style="margin:6px 0">${fresh.length} new log entr${fresh.length === 1 ? 'y' : 'ies'} after skipping ones you already have${upd.length ? `, and ${upd.length} you already have will be updated${nowReplied ? ` (${nowReplied} got a reply since)` : ''}` : ''}. New ones get graded so Insights can compare what got replies.</p>
     <div class="row gap"><button id="liGo" class="primary sm" type="button">Import</button><button id="liCancel" class="secondary sm" type="button">Cancel</button></div>`;
   $('#liMe').onchange = () => renderLinkedInPreview($('#liMe').value);
   $('#liCancel').onclick = () => { el.classList.add('hidden'); liFiles = liParsed = null; };
   $('#liGo').onclick = () => importLinkedIn();
 }
 async function importLinkedIn() {
+  await snapshotBeforeImport('LinkedIn export');
   const fresh = dedupeAgainst(log, liParsed.entries);
+  const upd = updatesFor(log, liParsed.entries);
+  for (const u of upd) Object.assign(u.entry, u.patch);
   const now = new Date().toISOString();
   const added = fresh.map((e) => {
     const r = analyze(e.body, { subject: e.subject, channel: e.channel, ctx: { name: e.name, company: e.company }, noteLimit: settings.noteLimit });
@@ -707,7 +795,7 @@ async function importLinkedIn() {
   await saveLog(log); await set('people', people);
   $('#liPreview').classList.add('hidden'); liFiles = liParsed = null;
   refreshInsights(); renderLog(); renderDue();
-  toast(`Imported ${added.length} sends and ${newPeople} Network contacts`);
+  toast(`Imported ${added.length} sends and ${newPeople} Network contacts${upd.length ? `, updated ${upd.length}` : ''}`);
 }
 
 /* ---------------- Insights ---------------- */
@@ -976,6 +1064,7 @@ function fillSettings() {
   $('#useInsights').checked = !!settings.useInsights;
   applyTheme();
   $('#autoFacts').checked = !!settings.autoFacts;
+  $('#savePhotos').checked = settings.savePhotos !== false;
   $('#showTab').checked = settings.showTab !== false;
   $$('#styleChecks input').forEach((i) => (i.checked = (settings.styles || ['funny', 'work']).includes(i.value)));
   $('#claudeBudget').value = String(settings.claudeBudget ?? 5);
@@ -1007,9 +1096,10 @@ function applyTheme() {
 $$('#themeSeg button').forEach((b) => b.addEventListener('click', () => { settings.theme = b.dataset.theme; applyTheme(); persist(); }));
 $('#useInsights').addEventListener('change', () => { settings.useInsights = $('#useInsights').checked; persist(); });
 $('#autoFacts').addEventListener('change', () => { settings.autoFacts = $('#autoFacts').checked; persist(); });
+$('#savePhotos').addEventListener('change', () => { settings.savePhotos = $('#savePhotos').checked; persist(); });
 $('#showTab').addEventListener('change', () => { settings.showTab = $('#showTab').checked; persist(); });
 $('#enableSites').addEventListener('click', async () => {
-  const ok = await requestOrigins(['https://www.linkedin.com/*', 'https://mail.google.com/*']);
+  const ok = await requestOrigins(['https://www.linkedin.com/*', 'https://media.licdn.com/*', 'https://mail.google.com/*']);
   $('#sitesStatus').textContent = ok ? 'On. Reload LinkedIn or Gmail and look for the tab on the right edge.' : 'Not allowed. Try again and click Allow.';
 });
 $$('#styleChecks input').forEach((i) => i.addEventListener('change', () => {
@@ -1044,7 +1134,7 @@ $('#testOllama').addEventListener('click', async () => {
 
 $('#backup').addEventListener('click', () => {
   const { claudeKey, ...safe } = settings;
-  download(`coldbrew-backup-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify({ version: 2, settings: safe, log, people }, null, 2), 'application/json');
+  download(`coldbrew-backup-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify({ version: 2, settings: safe, log, people, faces }, null, 2), 'application/json');
 });
 $('#restore').addEventListener('change', async (e) => {
   const file = e.target.files[0]; if (!file) return;
@@ -1056,6 +1146,7 @@ $('#restore').addEventListener('change', async (e) => {
     log = [...data.log.filter((x) => !ids.has(x.id)), ...log].sort((a, b) => (b.sentAt || '').localeCompare(a.sentAt || ''));
     if (data.settings) settings = { ...settings, ...data.settings, claudeKey: settings.claudeKey };
     if (data.people) { people = { ...data.people, ...people }; await set('people', people); }
+    if (data.faces) { faces = { people: { ...data.faces.people, ...faces.people }, logos: { ...data.faces.logos, ...faces.logos } }; await set('faces', faces); }
     await saveLog(log); await persist(); fillSettings(); refreshInsights();
     toast(`Restored ${data.log.length} sends`);
   } catch { toast("That file isn't a valid backup"); }
@@ -1068,9 +1159,9 @@ $('#loadDemo').addEventListener('click', async () => {
 let wipeArmed = false;
 $('#wipe').addEventListener('click', async () => {
   if (!wipeArmed) { wipeArmed = true; $('#wipe').textContent = 'Click again to delete everything'; setTimeout(() => { wipeArmed = false; $('#wipe').textContent = 'Delete all data'; }, 4000); return; }
-  log = []; people = {}; await saveLog(log); await set('people', {}); await set('draft', null); await set('lastAI', null);
+  log = []; people = {}; faces = { people: {}, logos: {} }; await set('undoImport', null); renderUndo(); await saveLog(log); await set('people', {}); await set('faces', faces); await set('draft', null); await set('lastAI', null);
   wipeArmed = false; $('#wipe').textContent = 'Delete all data';
-  refreshInsights(); toast('All sends deleted. Settings kept.');
+  refreshInsights(); toast('Everything deleted: sends, Network, photos. Settings kept.');
 });
 
 /* ---------------- Research: facts you can trust ---------------- */
@@ -1228,6 +1319,7 @@ async function syncWithPage() {
   try {
     const pc = await runOnPage(pageContext);
     if (!pc) return;
+    captureFaces(pc);
     if (pc.personKey && pc.personKey !== research.personKey) {
       // New person: reset the recipient and research, keep your draft text.
       research = { sources: [], facts: [], work: $('#workSample').value, personKey: pc.personKey };
@@ -1259,6 +1351,7 @@ try { $('#appVersion').textContent = 'v' + ext.runtime.getManifest().version; } 
   settings = await getSettings();
   log = await getLog();
   people = await get('people', {}) || {};
+  faces = { people: {}, logos: {}, ...(await get('faces', null) || {}) };
   spend = await get('spend', spend);
   refreshInsights();
   fillSettings();
@@ -1269,13 +1362,14 @@ try { $('#appVersion').textContent = 'v' + ext.runtime.getManifest().version; } 
   if (d) { fields.forEach((f) => ($('#' + f).value = d[f] || '')); if (d.body || d.rName) $('#recipientBox').open = !!(d.rName || d.rCompany); }
   if (d) { goal = GOALS[d.goal] ? d.goal : 'cold'; $('#goal').value = goal; followParent = d.followParent || null; checkinKey = d.checkinKey || null; }
   if (d && d.research) { research = { sources: [], facts: [], work: '', ...d.research }; $('#workSample').value = research.work || ''; }
-  renderResearch(); renderFollowBanner(); renderDue();
+  renderResearch(); renderFollowBanner(); renderDue(); renderUndo();
   setChannel(d?.channel || 'email');
   const la = await get('lastAI', null);
   if (la && la.r && d && la.body === d.body) { lastAI = la.r; renderAI(la.r); }
   const startTab = isFull ? (location.hash.slice(1) || 'grade') : await get('lastTab', 'grade');
   showTab(['grade', 'log', 'network', 'insights', 'settings'].includes(startTab) ? startTab : startTab === 'batch' ? 'log' : 'grade');
   if (startTab === 'batch') $('#batchBox').open = true;
+  if (isFull && await get('importHint', false)) { set('importHint', false); toast('Opened in a full tab so the file picker works. Click Import again here.', 5000); }
   if (isPopup) $('#body').focus();
   if (isPanel) {
     pageEvents.push((d) => { if (d.event === 'navigated' || d.event === 'opened') syncWithPage(); });

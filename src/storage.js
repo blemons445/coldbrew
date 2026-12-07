@@ -35,6 +35,7 @@ export const DEFAULT_SETTINGS = {
   theme: 'auto',
   claudeBudget: 5,
   autoFacts: true,
+  savePhotos: true,
   showTab: true,
   styles: ['funny', 'work'],
 };

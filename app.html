@@ -40,7 +40,7 @@
       </div>
 
       <details id="recipientBox">
-        <summary>Recipient <span id="recSummary" class="muted"></span></summary>
+        <summary>Recipient <span id="recFace"></span><span id="recSummary" class="muted"></span></summary>
         <div class="grid2">
           <label>Name<input id="rName" autocomplete="off" placeholder="Sarah Lee"></label>
           <label>Company<input id="rCompany" autocomplete="off" placeholder="Tanium"></label>
@@ -94,6 +94,7 @@
         <select id="logFilter" aria-label="Filter by status"><option value="">All statuses</option></select>
       </div>
       <p id="logSummary" class="muted small"></p>
+      <div id="undoBox" class="row gap hidden small"><span id="undoText" class="muted"></span><button id="undoImport" class="secondary sm" type="button">Undo this import</button></div>
       <div id="liPreview" class="box hidden"></div>
       <details class="box" id="batchBox"><summary><b>Grade a list at once</b> <span class="muted">(paste or import many messages)</span></summary>
         <p class="muted small">Grade a whole list at once. Paste messages separated by a line with <code>---</code>, or import a CSV with a <code>body</code> column (optional: <code>subject</code>, <code>name</code>, <code>company</code>, <code>role</code>, <code>channel</code>, <code>replied</code>, <code>sent_at</code>).</p>
@@ -120,8 +121,8 @@
       <div id="logList" class="list"></div>
       <div class="row gap wrap foot">
         <button id="exportLog" class="secondary sm" type="button">Export CSV</button>
-        <label class="btn secondary sm filebtn">Import CSV<input id="importLog" type="file" accept=".csv,text/csv" hidden></label>
-        <label class="btn secondary sm filebtn">Import LinkedIn export<input id="importLinkedIn" type="file" accept=".zip,.csv,application/zip,text/csv" multiple hidden></label>
+        <label class="btn secondary sm filebtn">Import CSV<input id="importLog" type="file" accept=".csv,.zip,text/csv,application/zip,application/x-zip-compressed" hidden></label>
+        <label class="btn secondary sm filebtn">Import LinkedIn export<input id="importLinkedIn" type="file" accept=".zip,.csv,application/zip,application/x-zip-compressed,application/x-zip,text/csv" multiple hidden></label>
         <span class="muted small">CSV opens in Excel and Google Sheets.</span>
       </div>
     </section>
@@ -223,6 +224,7 @@
       <h3>On LinkedIn and Gmail</h3>
       <label class="check"><input id="showTab" type="checkbox"> Show the Coldbrew tab on the right edge of LinkedIn and Gmail</label>
       <label class="check"><input id="autoFacts" type="checkbox"> When I open a LinkedIn profile, read it and find facts automatically</label>
+      <label class="check"><input id="savePhotos" type="checkbox"> Save their profile photo and company logo when I open their LinkedIn (stored on this computer only)</label>
       <div class="row gap wrap"><button id="enableSites" class="secondary sm" type="button">Allow on LinkedIn + Gmail</button><span id="sitesStatus" class="muted small">LibreWolf/Firefox: click this once so the tab can appear.</span></div>
       <h3>Message styles</h3>
       <p class="muted small">"Write versions" makes one of each checked style and tags it, so your Insights show which style gets replies.</p>
