@@ -165,10 +165,22 @@
       save({ type: page.type, items });
     }, 1500);
   }
-  new MutationObserver(() => { if (PAGES.some((p) => p.test())) scanPage(); }).observe(document.documentElement, { childList: true, subtree: true });
-  scanPage();
+  // Only watch the page for changes while you're on one of the catch-up pages.
+  // Everywhere else on LinkedIn this costs nothing but a URL check once a second.
+  const observer = new MutationObserver(scanPage);
+  let observing = false, lastPath = '';
+  function checkPage() {
+    if (location.pathname === lastPath) return;
+    lastPath = location.pathname;
+    const on = enabled && PAGES.some((p) => p.test());
+    if (on && !observing) { observer.observe(document.querySelector('main') || document.body, { childList: true, subtree: true }); observing = true; }
+    if (!on && observing) { observer.disconnect(); observing = false; }
+    if (on) scanPage();
+  }
+  setInterval(checkPage, 1000);
+  checkPage();
 
   /* ---------- On/off ---------- */
-  api.storage.local.get('settings').then((r) => { enabled = ((r && r.settings) || {}).watchSends !== false; });
-  api.storage.onChanged.addListener((ch) => { if (ch.settings) enabled = (ch.settings.newValue || {}).watchSends !== false; });
+  api.storage.local.get('settings').then((r) => { enabled = ((r && r.settings) || {}).watchSends !== false; lastPath = ''; checkPage(); });
+  api.storage.onChanged.addListener((ch) => { if (ch.settings) { enabled = (ch.settings.newValue || {}).watchSends !== false; lastPath = ''; checkPage(); } });
 })();
