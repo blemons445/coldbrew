@@ -37,6 +37,8 @@ export const DEFAULT_SETTINGS = {
   autoFacts: true,
   savePhotos: true,
   showTab: true,
+  watchSends: true,
+  weeklyLimit: 100,
   styles: ['funny', 'work'],
 };
 

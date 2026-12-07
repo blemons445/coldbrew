@@ -7,6 +7,7 @@ import { ext, isExtension, get, set, getSettings, saveSettings, getLog, saveLog 
 import { makeDemoLog } from './demo.js';
 import { readZip, parseLinkedInExport, dedupeAgainst, updatesFor } from './linkedin.js';
 import { buildNetwork, networkHealth, personKey, CADENCES, MONTHS, CHECKIN_IDEAS } from './network.js';
+import { absorb, invitesFromExport, weekSummary, emptyWatch, SENT_PAGE_URL, DEFAULT_WEEKLY_LIMIT } from './watch.js';
 
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -110,6 +111,7 @@ function originsForMode(mode) {
 /* ---------------- Faces: profile photos + company logos ---------------- */
 // Saved as small data URLs so they keep working after LinkedIn's image links expire.
 let faces = { people: {}, logos: {} };
+let watch = emptyWatch();
 const faceKey = (name) => (name || '').toLowerCase().split(',')[0].normalize('NFKD').replace(/[^\p{L}\s'-]/gu, '').replace(/\s+/g, ' ').trim();
 const logoKey = (co) => (co || '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').replace(/\b(inc|llc|ltd|corp|corporation|co|company)\b/g, '').trim();
 const initials = (name) => faceKey(name).split(' ').filter(Boolean).map((w) => w[0]).slice(0, 2).join('').toUpperCase() || '?';
@@ -708,7 +710,7 @@ $('#importLog').addEventListener('change', async (e) => {
 /* ---------------- Undo the last import ---------------- */
 // Every import saves what the log and Network looked like right before it, so one click puts it back.
 async function snapshotBeforeImport(label) {
-  await set('undoImport', { label, at: new Date().toISOString(), log: JSON.parse(JSON.stringify(log)), people: JSON.parse(JSON.stringify(people)) });
+  await set('undoImport', { label, at: new Date().toISOString(), log: JSON.parse(JSON.stringify(log)), people: JSON.parse(JSON.stringify(people)), watch: JSON.parse(JSON.stringify(watch)) });
   renderUndo();
 }
 let undoArmed = false;
@@ -721,9 +723,9 @@ $('#undoImport').addEventListener('click', async () => {
   if (!undoArmed) { undoArmed = true; $('#undoImport').textContent = 'Click again to undo'; setTimeout(() => { undoArmed = false; $('#undoImport').textContent = 'Undo this import'; }, 4000); return; }
   undoArmed = false; $('#undoImport').textContent = 'Undo this import';
   const u = await get('undoImport', null); if (!u) return;
-  log = u.log; people = u.people;
+  log = u.log; people = u.people; if (u.watch) { watch = u.watch; await set('watch', watch); }
   await saveLog(log); await set('people', people); await set('undoImport', null);
-  refreshInsights(); renderLog(); renderDue(); renderUndo();
+  refreshInsights(); renderLog(); renderDue(); renderUndo(); renderWeek();
   toast('Import undone. Your log is back to how it was before.');
 });
 
@@ -792,10 +794,57 @@ async function importLinkedIn() {
       touches: [touch], notes: `From LinkedIn: ${c.messages} messages since ${new Date(c.firstAt).toLocaleDateString()}. Last message: "${c.lastBody}"` };
   }
   log = [...added, ...log].sort((a, b) => (b.sentAt || '').localeCompare(a.sentAt || ''));
-  await saveLog(log); await set('people', people);
+  watch = invitesFromExport(watch, liParsed.invites).watch;
+  await saveLog(log); await set('people', people); await set('watch', watch); renderWeek();
   $('#liPreview').classList.add('hidden'); liFiles = liParsed = null;
   refreshInsights(); renderLog(); renderDue();
   toast(`Imported ${added.length} sends and ${newPeople} Network contacts${upd.length ? `, updated ${upd.length}` : ''}`);
+}
+
+/* ---------------- Keeping counts up to date from LinkedIn ---------------- */
+// The LinkedIn helper (linkedin-watch.js) saves what it notices as "seen" events.
+// Here they become log entries and connection-request counts. See src/watch.js.
+let absorbing = false;
+async function absorbSeen() {
+  if (absorbing || !settings || !watch) return; absorbing = true;
+  try {
+    const events = await get('liSeen', []);
+    const fresh = events.filter((e) => !watch.done.includes(e.id));
+    if (!fresh.length) return;
+    const r = absorb(watch, log, fresh, { uid });
+    log = r.log.map((e) => {
+      if (!e.needsGrade) return e;
+      const g = analyze(e.body, { subject: '', channel: e.channel, ctx: { name: e.name, company: e.company }, noteLimit: settings.noteLimit });
+      const { needsGrade, ...rest } = e;
+      return { ...rest, score: g.total, grade: g.grade, features: g.features, featuresVersion: 1 };
+    });
+    watch = r.watch;
+    await set('watch', watch);
+    const c = r.changed;
+    if (c.added || c.updated || c.replied) { await saveLog(log); refreshInsights(); if ($('#tab-log').classList.contains('on')) renderLog(); }
+    renderWeek();
+  } finally { absorbing = false; }
+}
+if (ext && ext.storage && ext.storage.onChanged) ext.storage.onChanged.addListener((ch) => { if (ch.liSeen) absorbSeen(); });
+
+function renderWeek() {
+  const el = $('#weekBox'); if (!el) return;
+  const on = settings.watchSends !== false;
+  const w = weekSummary(watch, { limit: settings.weeklyLimit || DEFAULT_WEEKLY_LIMIT, enabled: on });
+  const pct = Math.min(100, Math.round((w.count / w.limit) * 100));
+  const report = 'https://github.com/blemons445/coldbrew/issues/new?title=' + encodeURIComponent("Coldbrew couldn't read a LinkedIn page") + '&body=' + encodeURIComponent(`Page: ${w.unreadable?.page || ''}\nVersion: ${$('#appVersion')?.textContent || ''}`);
+  el.innerHTML = `
+    <div class="row gap" style="justify-content:space-between;align-items:baseline"><b>${w.line}</b>${w.over ? '<span class="warn small">At LinkedIn\'s limit</span>' : w.near ? '<span class="warn small">Close to LinkedIn\'s limit</span>' : ''}</div>
+    <div class="progress"><i style="width:${pct}%"></i></div>
+    <p class="muted small" style="margin:4px 0">${esc(w.sources)}</p>
+    ${w.unreadable ? `<p class="small warn" style="margin:4px 0">Coldbrew couldn't read LinkedIn's ${w.unreadable.page === 'sent-page' ? 'Sent invitations' : w.unreadable.page === 'connections-page' ? 'Connections' : 'Messaging'} page. LinkedIn may have changed it. <a href="${report}" target="_blank" rel="noopener">Report it</a></p>` : ''}
+    ${w.needsCatchup ? `<p class="small" style="margin:4px 0">Sent some from your phone? <a href="${SENT_PAGE_URL}" target="_blank" rel="noopener">Open Sent invitations</a> to catch up.</p>` : ''}
+    <details class="small"><summary>How this works</summary>
+      <p class="muted" style="margin:6px 0">When you click Send on LinkedIn in this browser, Coldbrew notes who it went to, when, and whether you added a note. It works even when this window is closed.</p>
+      <p class="muted" style="margin:6px 0">It can't see what you send from your phone or another computer. When you open LinkedIn's Sent invitations, Connections, or Messaging pages yourself, it reads what's on screen and catches up.</p>
+      <p class="muted" style="margin:6px 0">It never clicks, scrolls, or opens pages on its own, and everything stays on this computer. LinkedIn doesn't publish its weekly limit; about 100 is the common figure, and you can change it in Settings.</p>
+      <p class="muted" style="margin:6px 0">${on ? 'Watching sends is on.' : 'Watching sends is off.'} <a href="#" data-goto="settings">Change in Settings</a></p>
+    </details>`;
 }
 
 /* ---------------- Insights ---------------- */
@@ -1066,6 +1115,8 @@ function fillSettings() {
   $('#autoFacts').checked = !!settings.autoFacts;
   $('#savePhotos').checked = settings.savePhotos !== false;
   $('#showTab').checked = settings.showTab !== false;
+  $('#watchSends').checked = settings.watchSends !== false;
+  $('#weeklyLimit').value = String(settings.weeklyLimit || DEFAULT_WEEKLY_LIMIT);
   $$('#styleChecks input').forEach((i) => (i.checked = (settings.styles || ['funny', 'work']).includes(i.value)));
   $('#claudeBudget').value = String(settings.claudeBudget ?? 5);
   dimSets();
@@ -1098,6 +1149,8 @@ $('#useInsights').addEventListener('change', () => { settings.useInsights = $('#
 $('#autoFacts').addEventListener('change', () => { settings.autoFacts = $('#autoFacts').checked; persist(); });
 $('#savePhotos').addEventListener('change', () => { settings.savePhotos = $('#savePhotos').checked; persist(); });
 $('#showTab').addEventListener('change', () => { settings.showTab = $('#showTab').checked; persist(); });
+$('#watchSends').addEventListener('change', () => { settings.watchSends = $('#watchSends').checked; persist(); renderWeek(); });
+$('#weeklyLimit').addEventListener('change', () => { const n = Math.round(+$('#weeklyLimit').value); settings.weeklyLimit = n > 0 ? n : DEFAULT_WEEKLY_LIMIT; $('#weeklyLimit').value = String(settings.weeklyLimit); persist(); renderWeek(); });
 $('#enableSites').addEventListener('click', async () => {
   const ok = await requestOrigins(['https://www.linkedin.com/*', 'https://media.licdn.com/*', 'https://mail.google.com/*']);
   $('#sitesStatus').textContent = ok ? 'On. Reload LinkedIn or Gmail and look for the tab on the right edge.' : 'Not allowed. Try again and click Allow.';
@@ -1134,7 +1187,7 @@ $('#testOllama').addEventListener('click', async () => {
 
 $('#backup').addEventListener('click', () => {
   const { claudeKey, ...safe } = settings;
-  download(`coldbrew-backup-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify({ version: 2, settings: safe, log, people, faces }, null, 2), 'application/json');
+  download(`coldbrew-backup-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify({ version: 2, settings: safe, log, people, faces, watch }, null, 2), 'application/json');
 });
 $('#restore').addEventListener('change', async (e) => {
   const file = e.target.files[0]; if (!file) return;
@@ -1146,6 +1199,7 @@ $('#restore').addEventListener('change', async (e) => {
     log = [...data.log.filter((x) => !ids.has(x.id)), ...log].sort((a, b) => (b.sentAt || '').localeCompare(a.sentAt || ''));
     if (data.settings) settings = { ...settings, ...data.settings, claudeKey: settings.claudeKey };
     if (data.people) { people = { ...data.people, ...people }; await set('people', people); }
+    if (data.watch && data.watch.invites) { watch = { ...watch, invites: { ...data.watch.invites, ...watch.invites }, meta: { ...data.watch.meta, ...watch.meta } }; await set('watch', watch); renderWeek(); }
     if (data.faces) { faces = { people: { ...data.faces.people, ...faces.people }, logos: { ...data.faces.logos, ...faces.logos } }; await set('faces', faces); }
     await saveLog(log); await persist(); fillSettings(); refreshInsights();
     toast(`Restored ${data.log.length} sends`);
@@ -1160,8 +1214,9 @@ let wipeArmed = false;
 $('#wipe').addEventListener('click', async () => {
   if (!wipeArmed) { wipeArmed = true; $('#wipe').textContent = 'Click again to delete everything'; setTimeout(() => { wipeArmed = false; $('#wipe').textContent = 'Delete all data'; }, 4000); return; }
   log = []; people = {}; faces = { people: {}, logos: {} }; await set('undoImport', null); renderUndo(); await saveLog(log); await set('people', {}); await set('faces', faces); await set('draft', null); await set('lastAI', null);
+  watch = emptyWatch(); await set('watch', watch); await set('liSeen', []); renderWeek();
   wipeArmed = false; $('#wipe').textContent = 'Delete all data';
-  refreshInsights(); toast('Everything deleted: sends, Network, photos. Settings kept.');
+  refreshInsights(); toast('Everything deleted: sends, Network, photos, LinkedIn counts. Settings kept.');
 });
 
 /* ---------------- Research: facts you can trust ---------------- */
@@ -1352,6 +1407,8 @@ try { $('#appVersion').textContent = 'v' + ext.runtime.getManifest().version; } 
   log = await getLog();
   people = await get('people', {}) || {};
   faces = { people: {}, logos: {}, ...(await get('faces', null) || {}) };
+  watch = { ...emptyWatch(), ...(await get('watch', null) || {}) };
+  await absorbSeen();
   spend = await get('spend', spend);
   refreshInsights();
   fillSettings();
@@ -1362,7 +1419,7 @@ try { $('#appVersion').textContent = 'v' + ext.runtime.getManifest().version; } 
   if (d) { fields.forEach((f) => ($('#' + f).value = d[f] || '')); if (d.body || d.rName) $('#recipientBox').open = !!(d.rName || d.rCompany); }
   if (d) { goal = GOALS[d.goal] ? d.goal : 'cold'; $('#goal').value = goal; followParent = d.followParent || null; checkinKey = d.checkinKey || null; }
   if (d && d.research) { research = { sources: [], facts: [], work: '', ...d.research }; $('#workSample').value = research.work || ''; }
-  renderResearch(); renderFollowBanner(); renderDue(); renderUndo();
+  renderResearch(); renderFollowBanner(); renderDue(); renderUndo(); renderWeek();
   setChannel(d?.channel || 'email');
   const la = await get('lastAI', null);
   if (la && la.r && d && la.body === d.body) { lastAI = la.r; renderAI(la.r); }

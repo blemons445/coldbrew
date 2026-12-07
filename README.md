@@ -76,6 +76,18 @@ Request your data from LinkedIn (**Settings & Privacy > Data privacy > Get a cop
 - Works on the raw export exactly as LinkedIn sends it: the .zip (Basic or Complete, or both at once) or the loose CSVs. It figures out which person is you from your profile, keeps names like "Jane Doe, MBA" in one piece, counts replies that were only an attachment, and doesn't double-count a connection note that later shows up as a message.
 - Every imported message gets graded, so Insights can show what actually got replies before you ever used Coldbrew.
 
+
+## Keeping counts up to date
+
+Coldbrew counts your connection requests for the week against LinkedIn's limit (about 100; LinkedIn doesn't publish it, so you can change it in Settings). The count lives at the top of the Log tab.
+
+- **Sends in this browser:** when you click Send on a connection request or a message, Coldbrew notes who it went to, when, and whether you added a note. This works even when the Coldbrew window is closed.
+- **Sends from your phone:** open LinkedIn's Sent invitations page yourself and Coldbrew reads what's on screen to catch up. Connections and Messaging work the same way for accepted requests and replies.
+- **Your export:** importing it also fills in requests sent before you installed Coldbrew.
+- **Honest labels:** every count says where it came from and how fresh it is. If LinkedIn changes a page and Coldbrew can't read it, it says so.
+
+It never clicks, scrolls, opens pages, or fetches anything by itself, and nothing leaves your computer. Turn it off in Settings under "Keep my counts up to date".
+
 ## What it does
 
 | Tab | What you get |

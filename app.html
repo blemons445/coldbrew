@@ -93,6 +93,7 @@
         <input id="logSearch" type="search" placeholder="Search name, company, text" class="grow">
         <select id="logFilter" aria-label="Filter by status"><option value="">All statuses</option></select>
       </div>
+      <div id="weekBox" class="box"></div>
       <p id="logSummary" class="muted small"></p>
       <div id="undoBox" class="row gap hidden small"><span id="undoText" class="muted"></span><button id="undoImport" class="secondary sm" type="button">Undo this import</button></div>
       <div id="liPreview" class="box hidden"></div>
@@ -223,6 +224,10 @@
       <label class="check"><input id="useInsights" type="checkbox"> Feed my reply data to the AI so rewrites follow what actually worked for me</label>
       <h3>On LinkedIn and Gmail</h3>
       <label class="check"><input id="showTab" type="checkbox"> Show the Coldbrew tab on the right edge of LinkedIn and Gmail</label>
+      <label class="check"><input id="watchSends" type="checkbox"> Keep my counts up to date: notice when I click Send on LinkedIn, and catch up when I open my Sent invitations, Connections, or Messaging pages</label>
+      <p class="muted small" style="margin:-4px 0 8px 26px">Coldbrew only notices your own clicks and what's on pages you open. It never clicks, scrolls, or opens pages by itself, and nothing leaves this computer. Turn it off and it stops noticing anything.</p>
+      <label>Weekly connection request limit<input id="weeklyLimit" type="number" min="1" step="1" inputmode="numeric"></label>
+      <p class="muted small" style="margin:-4px 0 8px">LinkedIn doesn't publish its limit. About 100 a week is the common figure.</p>
       <label class="check"><input id="autoFacts" type="checkbox"> When I open a LinkedIn profile, read it and find facts automatically</label>
       <label class="check"><input id="savePhotos" type="checkbox"> Save their profile photo and company logo when I open their LinkedIn (stored on this computer only)</label>
       <div class="row gap wrap"><button id="enableSites" class="secondary sm" type="button">Allow on LinkedIn + Gmail</button><span id="sitesStatus" class="muted small">LibreWolf/Firefox: click this once so the tab can appear.</span></div>

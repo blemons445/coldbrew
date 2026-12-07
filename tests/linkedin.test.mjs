@@ -67,3 +67,9 @@ test('a newer export updates sends you already imported instead of duplicating t
   // Repeats inside one file only count once.
   assert.equal(dedupeAgainst([], [...first.entries, ...first.entries]).length, first.entries.length);
 });
+
+test('lists every connection request you sent, note or not, for the weekly count', async () => {
+  const r = parseLinkedInExport(await load('Complete_LinkedInDataExport_12-06-2026.zip'), { now: NOW });
+  assert.ok(r.invites.length >= r.stats.notes);
+  assert.ok(r.invites.every((v) => v.name && v.sentAt && typeof v.note === 'boolean'));
+});
