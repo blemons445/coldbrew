@@ -175,7 +175,7 @@ $('#openFull').addEventListener('click', () => {
 });
 // File pickers close extension popups, so send imports to the full view.
 $$('.filebtn').forEach((l) => l.addEventListener('click', (e) => {
-  if (isPopup) { e.preventDefault(); openFull(l.closest('.tab').id.replace('tab-', '')); }
+  if (isPopup) { e.preventDefault(); set('importHint', true); openFull(l.closest('.tab').id.replace('tab-', '')); }
 }));
 
 /* ---------------- Grade ---------------- */
@@ -685,7 +685,15 @@ function rowToEntry(o, defaultChannel) {
 }
 $('#importLog').addEventListener('change', async (e) => {
   const file = e.target.files[0]; if (!file) return;
-  const objs = parseCSVObjects(await file.text());
+  // Picked a LinkedIn export with this button? Send it to the LinkedIn importer instead.
+  const isZip = /\.zip$/i.test(file.name) || /zip/.test(file.type);
+  const text = isZip ? '' : await file.text();
+  if (isZip || /^\W*conversation id,|,direction,|^\W*first name,last name,url/im.test(text.slice(0, 2000))) {
+    e.target.value = '';
+    await loadLinkedInFiles([file]);
+    return;
+  }
+  const objs = parseCSVObjects(text);
   const entries = objs.map((o) => rowToEntry(o, 'email')).filter(Boolean);
   e.target.value = '';
   if (!entries.length) { toast('No rows with a body/message column found'); return; }
@@ -723,17 +731,20 @@ $('#undoImport').addEventListener('click', async () => {
 let liFiles = null, liParsed = null;
 $('#importLinkedIn').addEventListener('change', async (e) => {
   const files = [...e.target.files]; e.target.value = '';
+  await loadLinkedInFiles(files);
+});
+async function loadLinkedInFiles(files) {
   if (!files.length) return;
   try {
     liFiles = {};
     for (const f of files) {
-      if (/\.zip$/i.test(f.name) || f.type === 'application/zip') Object.assign(liFiles, await readZip(await f.arrayBuffer(), /(messages|connections|invitations|profile)\.csv$/i));
+      if (/\.zip$/i.test(f.name) || /zip/.test(f.type)) Object.assign(liFiles, await readZip(await f.arrayBuffer(), /(messages|connections|invitations|profile)\.csv$/i));
       else liFiles[f.name] = await f.text();
     }
     if (!Object.keys(liFiles).some((k) => /messages|invitations/i.test(k))) { toast('No messages.csv or Invitations.csv in there. Use the full LinkedIn export.'); liFiles = null; return; }
     renderLinkedInPreview();
   } catch (err) { toast(err.message || "Couldn't read that file"); liFiles = null; }
-});
+}
 function renderLinkedInPreview(me) {
   liParsed = parseLinkedInExport(liFiles, { me, waitDays: settings.waitDays });
   const fresh = dedupeAgainst(log, liParsed.entries);
@@ -1358,6 +1369,7 @@ try { $('#appVersion').textContent = 'v' + ext.runtime.getManifest().version; } 
   const startTab = isFull ? (location.hash.slice(1) || 'grade') : await get('lastTab', 'grade');
   showTab(['grade', 'log', 'network', 'insights', 'settings'].includes(startTab) ? startTab : startTab === 'batch' ? 'log' : 'grade');
   if (startTab === 'batch') $('#batchBox').open = true;
+  if (isFull && await get('importHint', false)) { set('importHint', false); toast('Opened in a full tab so the file picker works. Click Import again here.', 5000); }
   if (isPopup) $('#body').focus();
   if (isPanel) {
     pageEvents.push((d) => { if (d.event === 'navigated' || d.event === 'opened') syncWithPage(); });
