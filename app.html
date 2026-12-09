@@ -4,26 +4,49 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Coldbrew</title>
+<link rel="icon" href="icons/icon-32.png">
 <link rel="stylesheet" href="app.css">
 </head>
 <body>
 <div class="app">
   <header class="top">
-    <div class="brand"><img src="icons/icon-32.png" alt="" width="20" height="20"><span><b class="bcold">cold</b>brew</span></div>
-    <button id="openFull" class="ghost sm" type="button" title="Open in a full tab">Full view ↗</button>
+    <div class="brand"><img src="icons/icon-32.png" alt="" width="26" height="26"><span><b class="bcold">cold</b>brew</span></div>
+    <nav class="tabs" role="tablist" aria-label="Sections">
+      <button role="tab" data-tab="today" class="on">Today <span id="todayCount" class="pill"></span></button>
+      <button role="tab" data-tab="grade">Write</button>
+      <button role="tab" data-tab="log">Log <span id="logCount" class="pill"></span></button>
+      <button role="tab" data-tab="network">Network <span id="netCount" class="pill"></span></button>
+    </nav>
+    <div class="topr">
+      <button id="aiChip" class="aichip" type="button" data-goto="settings" title="AI settings"></button>
+      <button id="themeBtn" class="iconbtn cupbtn" type="button" aria-label="Switch to light theme" title="Switch theme">
+        <svg viewBox="0 0 32 32" width="22" height="22" aria-hidden="true">
+          <g class="pitcher"><path d="M19 3h8l-1.5 6h-5z" fill="#f4eadb" stroke="#bfa58b" stroke-width=".8"/><circle class="drop" cx="20" cy="11" r="1.3" fill="#f4eadb"/></g>
+          <path d="M6 13h17v6a7 7 0 0 1-7 7h-3a7 7 0 0 1-7-7z" fill="none" stroke="currentColor" stroke-width="2"/>
+          <path d="M23 15h2a3 3 0 0 1 0 6h-2" fill="none" stroke="currentColor" stroke-width="2"/>
+          <path class="coffee" d="M8 15h13v4a5 5 0 0 1-5 5h-3a5 5 0 0 1-5-5z"/>
+        </svg>
+      </button>
+      <button data-tab="settings" class="iconbtn gear" type="button" aria-label="Settings" title="Settings">
+        <svg viewBox="0 0 24 24" width="19" height="19" aria-hidden="true"><path fill="currentColor" d="M19.4 13a7.5 7.5 0 0 0 0-2l2.1-1.6-2-3.5-2.5 1a7.6 7.6 0 0 0-1.7-1L15 3h-4l-.4 2.9a7.6 7.6 0 0 0-1.7 1l-2.5-1-2 3.5L6.6 11a7.5 7.5 0 0 0 0 2l-2.1 1.6 2 3.5 2.5-1a7.6 7.6 0 0 0 1.7 1L11 21h4l.4-2.9a7.6 7.6 0 0 0 1.7-1l2.5 1 2-3.5zM13 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z" transform="translate(-1 0)"/></svg>
+      </button>
+      <button id="openFull" class="iconbtn" type="button" title="Open in a full tab" aria-label="Open in a full tab">↗</button>
+    </div>
   </header>
 
-  <nav class="tabs" role="tablist">
-    <button role="tab" data-tab="grade" class="on">Grade</button>
-    <button role="tab" data-tab="log">Log <span id="logCount" class="pill"></span></button>
-    <button role="tab" data-tab="network">Network <span id="netCount" class="pill"></span></button>
-    <button role="tab" data-tab="insights">Insights</button>
-    <button role="tab" data-tab="settings">Settings</button>
-  </nav>
-
   <main>
-    <!-- GRADE -->
-    <section id="tab-grade" class="tab on">
+    <!-- TODAY -->
+    <section id="tab-today" class="tab on">
+      <p class="todayline"><span id="todayDate"></span><span class="muted">Everything stays on this computer</span></p>
+      <div class="tcard"><h2>To do</h2><div id="todoList" class="list"></div></div>
+      <div class="tside">
+        <div class="tcard" id="newBox"><h2>New since your last visit</h2><div id="newList"></div></div>
+        <div class="tcard"><h2>This week</h2><div id="weekBox"></div></div>
+      </div>
+    </section>
+
+    <!-- WRITE -->
+    <section id="tab-grade" class="tab">
      <div class="col-in">
       <div id="dueBanner" class="banner hidden"></div>
       <div id="followBanner" class="banner hidden"></div>
@@ -94,8 +117,7 @@
         <select id="logSort" aria-label="Sort"><option value="newest">Newest first</option><option value="oldest">Oldest first</option><option value="due">Follow-ups due first</option><option value="score_hi">Highest score</option><option value="score_lo">Lowest score</option><option value="name">Name A to Z</option></select>
       </div>
       <div id="logChips" class="fchips" role="group" aria-label="Show only"></div>
-      <div id="weekBox" class="box"></div>
-      <p id="logSummary" class="muted small"></p>
+            <p id="logSummary" class="muted small"></p>
       <div id="undoBox" class="row gap hidden small"><span id="undoText" class="muted"></span><button id="undoImport" class="secondary sm" type="button">Undo this import</button></div>
       <div id="liPreview" class="box hidden"></div>
       <details class="box" id="batchBox"><summary><b>Grade a list at once</b> <span class="muted">(paste or import many messages)</span></summary>

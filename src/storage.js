@@ -32,7 +32,7 @@ export const DEFAULT_SETTINGS = {
   waitDays: 5,
   about: '',
   useInsights: true,
-  theme: 'auto',
+  theme: 'espresso',
   textSize: 'large',
   claudeBudget: 5,
   autoFacts: true,

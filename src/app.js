@@ -88,7 +88,7 @@ function download(name, text, type = 'text/csv') {
   setTimeout(() => URL.revokeObjectURL(url), 2000);
 }
 
-function openFull(tab = 'grade') {
+function openFull(tab = 'today') {
   if (isExtension) {
     ext.tabs.create({ url: ext.runtime.getURL('app.html?full=1#' + tab) });
     window.close();
@@ -156,7 +156,9 @@ function renderRecFace() {
 
 /* ---------------- Tabs ---------------- */
 function showTab(name) {
-  $$('.tabs button').forEach((b) => b.classList.toggle('on', b.dataset.tab === name));
+  if (name === 'insights') { name = 'settings'; setTimeout(() => openSettingsPane && openSettingsPane('data'), 0); }
+  $$('.top [data-tab]').forEach((b) => b.classList.toggle('on', b.dataset.tab === name));
+  if (name === 'today') renderToday();
   $$('.tab').forEach((s) => s.classList.toggle('on', s.id === 'tab-' + name));
   if (name === 'log') renderLog();
   if (name === 'insights') renderInsights();
@@ -164,7 +166,7 @@ function showTab(name) {
   if (isFull) history.replaceState(null, '', '#' + name);
   else set('lastTab', name);
 }
-$$('.tabs button').forEach((b) => b.addEventListener('click', () => showTab(b.dataset.tab)));
+$$('.top [data-tab]').forEach((b) => b.addEventListener('click', () => showTab(b.dataset.tab)));
 if (isPanel) {
   $('#openFull').textContent = '×';
   $('#openFull').title = 'Close panel';
@@ -172,8 +174,8 @@ if (isPanel) {
 }
 $('#openFull').addEventListener('click', () => {
   if (isPanel) { portReady().then(() => port.postMessage({ event: 'close' })); return; }
-  const on = $('.tabs button.on');
-  openFull(on ? on.dataset.tab : 'grade');
+  const on = $('.top [data-tab].on');
+  openFull(on ? on.dataset.tab : 'today');
 });
 // File pickers close extension popups, so send imports to the full view.
 $$('.filebtn').forEach((l) => l.addEventListener('click', (e) => {
@@ -418,6 +420,60 @@ $('#logBtn').addEventListener('click', async () => {
   renderDue();
 });
 
+/* ---------------- Today ---------------- */
+let prevVisit = null; // when you last opened Coldbrew, for "New since your last visit"
+const wks = (d) => (d < 14 ? `${d} days` : d < 60 ? `${Math.round(d / 7)} weeks` : `${Math.round(d / 30)} months`);
+function todoItems() {
+  const due = log.filter((e) => followUpDue(e)).map((e) => ({
+    kind: 'follow', id: e.id, name: e.name || 'Unknown', company: e.company, age: daysAgo(e.lastTouchAt || e.sentAt),
+    sub: `Follow-up #${(e.followUps || 0) + 1} · sent ${wks(daysAgo(e.lastTouchAt || e.sentAt))} ago`,
+  }));
+  const net = buildNetwork(log, people).filter((p) => p.due || p.recruitDue).map((p) => ({
+    kind: p.recruitDue ? 'recruit' : 'checkin', id: p.key, name: p.name, company: p.company, age: p.since,
+    sub: p.recruitDue ? `Recruiting season at ${p.company || 'their company'}` : `Check in · last talked ${p.since >= 999 ? 'a while' : wks(p.since)} ago`,
+  }));
+  // Check-ins first: they're the relationships you already have.
+  return [...net.sort((a, b) => b.age - a.age), ...due.sort((a, b) => a.age - b.age)];
+}
+let todoAll = false;
+function renderToday() {
+  const el = $('#todoList'); if (!el || !settings) return;
+  const items = todoItems();
+  $('#todayCount').textContent = items.length ? String(items.length) : '';
+  setBadge(items.length);
+  const d = new Date();
+  $('#todayDate').textContent = `${d.toLocaleDateString(undefined, { weekday: 'long' })} · ${items.length ? `${items.length} thing${items.length === 1 ? '' : 's'} to do` : 'nothing due'}`;
+  const shown = todoAll ? items : items.slice(0, 6);
+  el.innerHTML = items.length ? shown.map((t) => `
+    <div class="todo">${avatar(t.name, t.company)}
+      <div class="tw"><b>${esc(t.name)}${t.company ? ` <span class="muted">· ${esc(t.company)}</span>` : ''}</b><span class="muted small">${esc(t.sub)}</span></div>
+      <button class="primary sm" type="button" ${t.kind === 'follow' ? `data-follow="${esc(t.id)}"` : `data-checkin="${esc(t.id)}"${t.kind === 'recruit' ? ' data-recruit="1"' : ''}`}>Write</button>
+    </div>`).join('') + (items.length > shown.length ? `<button class="ghost sm" type="button" id="todoMore">Show all ${items.length}</button>` : '')
+    : `<div class="empty">Nothing due today. Write someone new on the <a href="#" data-goto="grade">Write</a> tab, or let it steep.</div>`;
+  const m = $('#todoMore'); if (m) m.onclick = () => { todoAll = true; renderToday(); };
+  renderNew();
+}
+function renderNew() {
+  const box = $('#newBox'); if (!box) return;
+  if (!prevVisit) { box.classList.add('hidden'); return; }
+  const after = (t) => t && t > prevVisit;
+  const sends = log.filter((e) => after(e.sentAt));
+  const replies = log.filter((e) => after(e.repliedAt));
+  const accepted = Object.values(watch.invites || {}).filter((i) => after(i.acceptedAt));
+  const lines = [];
+  if (replies.length) lines.push(`<li><b>${replies.length} repl${replies.length === 1 ? 'y' : 'ies'}</b>: ${replies.slice(0, 4).map((e) => esc(e.name || 'someone')).join(', ')}${replies.length > 4 ? '...' : ''}</li>`);
+  if (accepted.length) lines.push(`<li><b>${accepted.length} accepted</b> your connection request: ${accepted.slice(0, 4).map((i) => esc(i.name || 'someone')).join(', ')}${accepted.length > 4 ? '...' : ''}</li>`);
+  if (sends.length) lines.push(`<li><b>${sends.length} send${sends.length === 1 ? '' : 's'}</b> logged${sends.some((e) => e.source === 'browser') ? ' (some noticed on LinkedIn)' : ''}</li>`);
+  box.classList.toggle('hidden', !lines.length);
+  $('#newList').innerHTML = `<ul class="newlist">${lines.join('')}</ul><p class="muted small">Since ${new Date(prevVisit).toLocaleString(undefined, { weekday: 'short', hour: 'numeric', minute: '2-digit' })}.</p>`;
+}
+// The toolbar icon shows the same count as the To do list. A tiny background
+// script keeps it after this window closes; here we just store the number.
+function setBadge(n) {
+  set('badge', n);
+  try { const a = ext.action || ext.browserAction; if (isExtension && a) { a.setBadgeText({ text: n ? String(n) : '' }); a.setBadgeBackgroundColor && a.setBadgeBackgroundColor({ color: '#a8642e' }); } } catch {}
+}
+
 /* ---------------- Follow-ups ---------------- */
 const daysAgo = (iso) => Math.max(0, Math.floor((Date.now() - Date.parse(iso)) / 864e5));
 function renderDue() {
@@ -429,7 +485,8 @@ function renderDue() {
   const toSee = net.filter((p) => p.due || p.recruitDue).length;
   $('#netCount').textContent = toSee ? String(toSee) : '';
   const warmLine = toSee ? `<div class="small" style="margin-top:4px"><b>${toSee} ${toSee === 1 ? 'person' : 'people'} to check in with.</b> <a href="#" data-goto="network">Open Network</a></div>` : '';
-  if (followParent || checkinKey || (!due.length && !warmLine)) { b.classList.add('hidden'); return; }
+  renderToday();
+  if (true || followParent || checkinKey || (!due.length && !warmLine)) { b.classList.add('hidden'); return; }
   b.classList.remove('hidden');
   if (!due.length) { b.innerHTML = warmLine; return; }
   b.innerHTML = warmLine + `<b>${due.length} follow-up${due.length === 1 ? '' : 's'} due.</b> Most replies come from the second or third message.
@@ -1136,6 +1193,7 @@ $('#resetSpend').addEventListener('click', async () => {
 });
 
 /* ---------------- Settings ---------------- */
+function openSettingsPane(name) { /* filled in by the Settings tabs below */ }
 $('#claudeModel').innerHTML = CLAUDE_MODELS.map(([v, l]) => `<option value="${v}">${l}</option>`).join('');
 
 function fillSettings() {
@@ -1172,11 +1230,22 @@ $$('input[name="mode"]').forEach((r) => r.addEventListener('change', () => {
   $('#' + k).addEventListener('input', debounce(() => { settings[k] = $('#' + k).value.trim(); persist(); }, 300)));
 $('#noteLimit').addEventListener('change', () => { settings.noteLimit = +$('#noteLimit').value; persist(); });
 $('#waitDays').addEventListener('change', () => { settings.waitDays = +$('#waitDays').value; refreshInsights(); persist(); });
+const isDark = () => settings.theme === 'espresso' || (settings.theme === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches);
 function applyTheme() {
-  const t = settings.theme || 'auto';
-  if (t === 'auto') document.documentElement.removeAttribute('data-theme'); else document.documentElement.dataset.theme = t;
+  const t = settings.theme || 'espresso';
+  // "auto" still pins a data-theme so the cup button always knows what to show.
+  document.documentElement.dataset.theme = t === 'auto' ? (isDark() ? 'espresso' : 'cream') : t;
   $$('#themeSeg button').forEach((b) => b.classList.toggle('on', b.dataset.theme === t));
+  const tb = $('#themeBtn');
+  if (tb) { const lbl = isDark() ? 'Switch to light theme' : 'Switch to dark theme'; tb.setAttribute('aria-label', lbl); tb.title = lbl; }
 }
+$('#themeBtn').addEventListener('click', () => {
+  const b = $('#themeBtn');
+  settings.theme = isDark() ? 'cream' : 'espresso';
+  applyTheme(); persist();
+  b.classList.remove('pour'); void b.offsetWidth; b.classList.add('pour');
+  setTimeout(() => b.classList.remove('pour'), 750);
+});
 $$('#themeSeg button').forEach((b) => b.addEventListener('click', () => { settings.theme = b.dataset.theme; applyTheme(); persist(); }));
 // Text size scales the whole app, so every label, button and list grows together.
 const TEXT_ZOOM = { normal: 1, large: 1.15, larger: 1.3 };
@@ -1464,8 +1533,10 @@ try { $('#appVersion').textContent = 'v' + ext.runtime.getManifest().version; } 
   setChannel(d?.channel || 'email');
   const la = await get('lastAI', null);
   if (la && la.r && d && la.body === d.body) { lastAI = la.r; renderAI(la.r); }
-  const startTab = isFull ? (location.hash.slice(1) || 'grade') : await get('lastTab', 'grade');
-  showTab(['grade', 'log', 'network', 'insights', 'settings'].includes(startTab) ? startTab : startTab === 'batch' ? 'log' : 'grade');
+  prevVisit = await get('lastVisit', null);
+  set('lastVisit', new Date().toISOString());
+  const startTab = isFull ? (location.hash.slice(1) || 'today') : isPanel ? 'grade' : 'today';
+  showTab(['today', 'grade', 'log', 'network', 'insights', 'settings'].includes(startTab) ? startTab : startTab === 'batch' ? 'log' : 'today');
   if (startTab === 'batch') $('#batchBox').open = true;
   if (isFull && await get('importHint', false)) { set('importHint', false); toast('Opened in a full tab so the file picker works. Click Import again here.', 5000); }
   if (isPopup) $('#body').focus();
