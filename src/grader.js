@@ -266,7 +266,7 @@ export function analyze(rawBody, opts = {}) {
     if (noteOverlap >= 1) good('Uses a detail from your notes about them.', 5 * k);
     else if (commonGround) good('Points to common ground (school, club, hometown).', 5 * k);
     else if (noteTokens.size) bad('None of your notes about them made it into the message.', 5 * k);
-    else tip('Mention something you share with them (Texas A&M, a club, a hometown) if it\'s true.', 0, 5 * k);
+    else tip('Mention something you share with them (your school, a club, a hometown) if it\'s true.', 0, 5 * k);
   });
 
   add('ask', 'The ask', W.ask, (good, bad, tip) => {
@@ -347,7 +347,7 @@ export function analyze(rawBody, opts = {}) {
     if (links <= 1) good(links ? 'One link, fine.' : 'No links, which helps deliverability.', 2 * k);
     else bad(`${links} links. More than one link looks like marketing and hurts deliverability.`, 2 * k);
     if (cred || goal === 'checkin' || goal === 'thanks') good(cred ? 'Says who you are in a line.' : 'They already know who you are.', 2 * k);
-    else tip('Add one line on who you are (e.g., "I\'m a junior at Texas A&M studying...").', 0, 2 * k);
+    else tip('Add one line on who you are (e.g., "I\'m a junior at [your school] studying...").', 0, 2 * k);
   });
 
   add('tone', 'Sounds human', W.tone, (good, bad, tip) => {
@@ -451,7 +451,7 @@ export const FEATURE_LABELS = {
 // The swap sheet, for the AI prompts and the Settings reference card.
 export const SWAPS = [
   ['Internship Opportunity Inquiry (subject)', 'sdr ramp question'],
-  ['My name is Bruce and...', 'Sarah, noticed that...'],
+  ['My name is [you] and...', 'Sarah, noticed that...'],
   ['I hope all is well', 'Quick question about how your team [does one specific thing]...'],
   ['I wanted to reach out because', 'Quick question about [their work]: ...'],
   ['Loved your last LinkedIn post!', 'You said [point]. In my [class / job] I saw... (respond, don\'t praise)'],

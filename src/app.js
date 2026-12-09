@@ -819,7 +819,7 @@ function renderNetwork() {
       ${chatPanel(p)}
       ${netOpen === p.key ? `
         <label>What you've talked about, their advice, what you said you'd do<textarea data-pf="notes" placeholder="Coffee chat 11/12: told me to shadow 20 calls before my first dial. I said I'd send her my prospect list.">${esc(p.notes)}</textarea></label>
-        <label>Things to remember about them<textarea data-pf="remember" placeholder="Runs marathons (Austin in Feb). Two kids. Aggie, class of '15. Big Astros fan.">${esc(p.remember)}</textarea></label>
+        <label>Things to remember about them<textarea data-pf="remember" placeholder="Runs marathons (Austin in Feb). Two kids. Went to your school, class of '15. Big baseball fan.">${esc(p.remember)}</textarea></label>
         <div class="grid2">
           <label>Check in<select data-pf="cadence">${[...CADENCES, ...(CADENCES.some(([d]) => d === p.cadence) ? [] : [[p.cadence, `Every ${p.cadence} days`]])].map(([d, l]) => `<option value="${d}" ${p.cadence === d ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
           <label>Full-time apps open<select data-pf="recruitMonth"><option value="0">Don't remind me</option>${MONTHS.map((m, i) => `<option value="${i + 1}" ${p.recruitMonth === i + 1 ? 'selected' : ''}>${m}</option>`).join('')}</select></label>
@@ -1930,6 +1930,11 @@ function runTour() {
   });
 }
 $('#replayTour').addEventListener('click', () => runTour());
+// Report a problem: a prefilled GitHub issue. Only the version and browser go in it; you write the rest.
+const SUPPORT_EMAIL = ''; // set this to show an Email me button
+$('#reportBtn').href = 'https://github.com/blemons445/coldbrew/issues/new?title=' + encodeURIComponent('Problem: ') + '&body=' + encodeURIComponent(
+  `What I did:\n\nWhat I expected:\n\nWhat happened:\n\n---\nColdbrew ${(() => { try { return ext.runtime.getManifest().version; } catch { return 'web'; } })()} · ${navigator.userAgent.match(/(Firefox|Edg|Chrome|Safari)\/[\d.]+/)?.[0] || ''}\n(Please don't paste anyone's private messages.)`);
+if (SUPPORT_EMAIL) { $('#mailBtn').href = 'mailto:' + SUPPORT_EMAIL + '?subject=' + encodeURIComponent('Coldbrew'); $('#mailBtn').classList.remove('hidden'); }
 
 /* ---------------- Boot ---------------- */
 $('#swapTable').innerHTML = '<tr><th>Swap this</th><th></th><th>For this</th></tr>' + SWAPS.map(([a, b]) => `<tr><td class="from">${esc(a)}</td><td>→</td><td class="to">${esc(b)}</td></tr>`).join('');

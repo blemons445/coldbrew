@@ -41,7 +41,7 @@ export function makeDemoLog(count = 200, seed = 42) {
     const channel = r() < 0.7 ? 'email' : 'linkedin_msg';
     const opener = hook ? pickOne(HOOKS)(company) : pickOne(GENERIC)();
     const body = `Hi ${first},\n\n${opener} ${long ? pickOne(MIDDLE_LONG) : pickOne(MIDDLE_SHORT)}\n\n${big ? pickOne(ASK_BIG) : pickOne(ASK_SMALL)}\n\nJordan`;
-    const subject = channel === 'email' ? pickOne(['sdr question', 'quick question', 'Aggie reaching out', 'Exciting Opportunity To Connect!']) : '';
+    const subject = channel === 'email' ? pickOne(['sdr question', 'quick question', 'Student reaching out', 'Exciting Opportunity To Connect!']) : '';
     const rep = analyze(body, { subject, channel, ctx: { name: first, company } });
     // Made-up odds so the demo shows a clear pattern.
     let p = 0.03 + (hook ? 0.14 : 0) + (long ? 0 : 0.05) + (big ? 0 : 0.06);
