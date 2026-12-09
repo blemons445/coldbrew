@@ -3,6 +3,7 @@ import { computeInsights, predictReply, topFindings, STATUSES, isReply, followUp
 import { review, council, copyPrompt, summarizeNotes, READY_AT, CLAUDE_MODELS, setSpendHooks, AIError, extractFacts, writeVersions, STYLES, systemPrompt, userPrompt } from './ai.js';
 import { PROVIDERS, LOCAL_APPS, migrateSettings, modelOf, keyOf, priceOf, usdOf, tokensOf, setupGap, listModels, testProvider } from './providers.js';
 import { BANNED, findBanned } from './banned.js';
+import { startTour } from './tour.js';
 import { parseCSVObjects, toCSV, pick } from './csv.js';
 import { grabFromPage, insertIntoPage, grabResearch, pageContext } from './page.js';
 import { ext, isExtension, get, set, getSettings, saveSettings, getLog, saveLog } from './storage.js';
@@ -1909,6 +1910,18 @@ async function autoResearch(pc, isNew) {
   if (settings.autoFacts && !setupGap(settings)) $('#findFacts').click();
 }
 
+/* ---------------- First-run tutorial ---------------- */
+function runTour() {
+  startTour({
+    settings, providers: PROVIDERS,
+    save: async () => { await saveSettings(settings); fillSettings(); aiHint(); regrade(); },
+    showTab, openPane: openSettingsPane,
+    onProvider: (p) => { requestOrigins(originsFor(p)); },
+    onDone: () => renderToday(),
+  });
+}
+$('#replayTour').addEventListener('click', () => runTour());
+
 /* ---------------- Boot ---------------- */
 $('#swapTable').innerHTML = '<tr><th>Swap this</th><th></th><th>For this</th></tr>' + SWAPS.map(([a, b]) => `<tr><td class="from">${esc(a)}</td><td>→</td><td class="to">${esc(b)}</td></tr>`).join('');
 try { $('#appVersion').textContent = 'v' + ext.runtime.getManifest().version; } catch {}
@@ -1942,6 +1955,7 @@ try { $('#appVersion').textContent = 'v' + ext.runtime.getManifest().version; } 
   if (startTab === 'batch') $('#batchBox').open = true;
   if (isFull && await get('importHint', false)) { set('importHint', false); toast('Opened in a full tab so the file picker works. Click Import again here.', 5000); }
   if (isPopup) $('#body').focus();
+  if (!settings.onboarded && !isPanel) runTour();
   if (isPanel) {
     pageEvents.push((d) => { if (d.event === 'navigated' || d.event === 'opened') syncWithPage(); });
     syncWithPage();

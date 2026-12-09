@@ -1,0 +1,104 @@
+// First-run tutorial: five setup steps, then a short tour of each tab.
+// Everything here only writes to your own settings. Skip it any time; replay it from Settings › Help.
+
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+const STOPS = [
+  ['today', 'Today', 'Your to do list: follow-ups that are due, people to check in with, and coffee chats to prep for. The number on the Coldbrew icon matches it.'],
+  ['grade', 'Write', 'Write or paste a message. Quick checks run as you type. Grade my message gives you a score, at most three fixes, and a rewrite. Tap an underlined fact to see where it came from.'],
+  ['log', 'Log', "Everything you've sent. One tap marks Replied, Accepted, Chat booked, or No reply. Drop your LinkedIn export here any time."],
+  ['network', 'Network', 'Everyone who wrote back. Notes, check-in reminders based on how close you are, and coffee chat prep and debrief.'],
+  ['settings', 'Settings', 'Your AI, your banned phrases, backups, and Your numbers: what actually gets you replies.'],
+];
+
+export function startTour({ settings, save, showTab, openPane, providers, onProvider, onDone }) {
+  const root = document.getElementById('tour');
+  const s = settings;
+  let step = 0;
+  const steps = ['welcome', 'you', 'ai', 'about', 'import'];
+  const dots = () => `<div class="tdots">${steps.map((_, i) => `<i class="${i <= step ? 'on' : ''}"></i>`).join('')}</div>`;
+  const head = (h, sub) => `${dots()}<div class="tlogo"><img src="icons/icon-48.png" alt="" width="34" height="34"><span><b class="bcold">cold</b>brew</span></div>
+    <div class="tstep">Step ${step + 1} of ${steps.length}</div><h2>${h}</h2>${sub ? `<p class="tsub">${sub}</p>` : ''}`;
+  const nav = (next = 'Next') => `<div class="tnav"><a href="#" data-t="skip">Skip the tour</a><span></span>${step ? '<button class="secondary" type="button" data-t="back">Back</button>' : ''}<button class="primary" type="button" data-t="next">${next}</button></div>`;
+
+  function render() {
+    const k = steps[step];
+    let html = '';
+    if (k === 'welcome') html = head('Write better outreach. Keep the relationships warm.', 'Coldbrew helps you write cold messages that get replies, follow up on time, and stay in touch with the people who answered.') + `
+      <ul class="tlist">
+        <li><b>Everything stays on this computer.</b> No account, nothing collected.</li>
+        <li><b>It never sends anything for you.</b> You copy, paste, and click Send yourself.</li>
+        <li><b>It never invents facts.</b> Every claim in a rewrite shows where it came from.</li>
+      </ul>` + nav("Let's start");
+    if (k === 'you') html = head('Where are you right now?', 'This sets the tone of rewrites. You can change it later.') + `
+      <div class="tchoices" data-g="stage">${[['student', 'Student'], ['grad', 'Recent grad'], ['early', 'Early career']].map(([v, l]) => `<button type="button" data-v="${v}" class="${s.stage === v ? 'on' : ''}">${l}</button>`).join('')}</div>
+      <p class="tq">Your LinkedIn account</p>
+      <div class="tchoices" data-g="noteLimit">${[[200, 'Free'], [300, 'Premium']].map(([v, l]) => `<button type="button" data-v="${v}" class="${+s.noteLimit === v ? 'on' : ''}">${l}</button>`).join('')}</div>
+      <p class="muted small">Free accounts get 200-character connection notes and only a few a month. Premium gets 300.</p>` + nav();
+    if (k === 'ai') html = head('How should Coldbrew help you write?', 'You use your own key and only pay for what you use. Change it any time in Settings.') + `
+      <div class="tcards">${[
+        ['none', 'Just the grader', 'Quick checks as you type. Copy prompt sends the full rules to any AI chat you already use.', 'Free'],
+        ['claude', 'Claude', 'Anthropic. Strong at following the rules and keeping your voice. Uses your API key with a spending cap.', '1 to 2¢ a grade'],
+        ['openai', 'OpenAI (ChatGPT)', 'Your OpenAI API key. A ChatGPT subscription does not include API use.', 'Your key'],
+        ['gemini', 'Google Gemini', 'Your key from Google AI Studio.', 'Your key'],
+        ['local', 'On this computer', 'Ollama, LM Studio, Jan, or llama.cpp. Free and private. Needs a decent laptop.', 'Free'],
+      ].map(([v, t, d, tag]) => `<button type="button" class="tcard2 ${s.provider === v ? 'on' : ''}" data-prov="${v}"><span><b>${t}</b><small>${d}</small></span><em>${tag}</em></button>`).join('')}</div>
+      ${s.provider && s.provider !== 'none' && s.provider !== 'local' ? `<label class="tkey">${esc(providers[s.provider].label)} API key<input id="tKey" type="password" autocomplete="off" placeholder="${esc(providers[s.provider].keyHint)}" value="${esc(s[s.provider + 'Key'] || '')}"></label><p class="muted small"><a href="${providers[s.provider].keyUrl}" target="_blank" rel="noopener">Get a key</a>. Stored only in this browser, never in backups. You'll pick a model in Settings › AI.</p>` : ''}
+      ${s.provider === 'local' ? '<p class="muted small">You\'ll connect it in Settings › AI, with step-by-step setup for each app.</p>' : ''}` + nav();
+    if (k === 'about') html = head('Tell Coldbrew about you', 'Only true things. The AI uses this for your voice and credibility, and never adds to it.') + `
+      <label>About you<textarea id="tAbout" rows="4" placeholder="Junior at State studying accounting. Interned at a regional firm last summer. Looking for audit internships.">${esc(s.about || '')}</textarea></label>` + nav();
+    if (k === 'import') html = head('Bring in your LinkedIn history', 'Optional, and it stays on this computer.') + `
+      <ol class="tlist">
+        <li>On LinkedIn: Settings › Data privacy › Get a copy of your data.</li>
+        <li>Pick Connections, Messages, and Invitations, then Request archive.</li>
+        <li>When the email comes, drop the .zip anywhere on Coldbrew's Log tab.</li>
+      </ol>
+      <p class="muted small">No export yet? Skip this. Coldbrew also notices your sends on LinkedIn as you make them.</p>` + nav('Show me around');
+    root.innerHTML = `<div class="tbox" role="dialog" aria-modal="true" aria-label="Welcome to Coldbrew">${html}</div>`;
+    root.classList.remove('hidden');
+    const f = root.querySelector('textarea, input, .primary'); if (f) f.focus();
+  }
+  function collect() {
+    const a = root.querySelector('#tAbout'); if (a) s.about = a.value.trim();
+    const kk = root.querySelector('#tKey'); if (kk) s[s.provider + 'Key'] = kk.value.trim();
+  }
+  async function finishSetup() {
+    s.onboarded = true; await save(); root.innerHTML = ''; root.classList.add('hidden');
+    coach(0);
+  }
+  function coach(i) {
+    const [tab, name, text] = STOPS[i];
+    showTab(tab); if (tab === 'settings') openPane('data');
+    let el = document.getElementById('coach');
+    if (!el) { el = document.createElement('div'); el.id = 'coach'; el.className = 'coach'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-live', 'polite'); document.body.appendChild(el); }
+    const last = i === STOPS.length - 1;
+    el.innerHTML = `<div class="cstep">${i + 1} of ${STOPS.length}</div><b>${name}</b><p>${text}</p>
+      <div class="row gap"><a href="#" data-c="end" class="muted small">End tour</a><span style="flex:1"></span>${i ? '<button class="secondary sm" type="button" data-c="back">Back</button>' : ''}<button class="primary sm" type="button" data-c="next">${last ? 'Done' : 'Next'}</button></div>`;
+    document.querySelectorAll('header.top [data-tab]').forEach((b) => b.classList.toggle('pulse', b.dataset.tab === tab));
+    el.onclick = (e) => {
+      const c = e.target.closest('[data-c]'); if (!c) return;
+      e.preventDefault();
+      if (c.dataset.c === 'back') return coach(i - 1);
+      if (c.dataset.c === 'next' && !last) return coach(i + 1);
+      document.querySelectorAll('.pulse').forEach((b) => b.classList.remove('pulse'));
+      if (c.dataset.c === 'next' && last) {
+        el.innerHTML = '<div class="steep"><b>Now let it steep.</b><p>Write one message today. Coldbrew handles the remembering.</p></div>';
+        setTimeout(() => { el.remove(); showTab('today'); onDone && onDone(); }, 2200);
+      } else { el.remove(); showTab('today'); onDone && onDone(); }
+    };
+    el.querySelector('.primary').focus();
+  }
+  root.onclick = async (e) => {
+    const t = e.target.closest('[data-t],[data-v],[data-prov]'); if (!t) return;
+    e.preventDefault();
+    if (t.dataset.prov && t.dataset.prov !== 'none') onProvider && onProvider(t.dataset.prov, true); // ask for access inside the click
+    collect();
+    if (t.dataset.v) { const g = t.closest('[data-g]').dataset.g; s[g] = g === 'noteLimit' ? +t.dataset.v : t.dataset.v; await save(); return render(); }
+    if (t.dataset.prov) { s.provider = t.dataset.prov; await save(); return render(); }
+    if (t.dataset.t === 'skip') { s.onboarded = true; await save(); root.classList.add('hidden'); root.innerHTML = ''; onDone && onDone(); return; }
+    if (t.dataset.t === 'back') { step = Math.max(0, step - 1); return render(); }
+    if (t.dataset.t === 'next') { await save(); if (step < steps.length - 1) { step++; return render(); } return finishSetup(); }
+  };
+  root.onkeydown = (e) => { if (e.key === 'Escape') root.querySelector('[data-t="skip"]').click(); };
+  render();
+}

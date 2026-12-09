@@ -418,3 +418,37 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--caramel); }
 .star { background: none; border: 0; padding: 0 2px; font-size: 16px; line-height: 1.2; color: var(--muted); opacity: .5; }
 .star.on { color: #e0b350; opacity: 1; }
 .person.flash { outline: 2px solid var(--accent); }
+
+/* First-run tutorial */
+.tour { position: fixed; inset: 0; z-index: 40; background: var(--bg); overflow-y: auto; display: flex; justify-content: center; padding: 28px 16px; }
+.tbox { width: 100%; max-width: 620px; display: flex; flex-direction: column; gap: 12px; }
+.tdots { display: flex; gap: 6px; justify-content: center; }
+.tdots i { width: 30px; height: 5px; border-radius: 3px; background: var(--surface-2); }
+.tdots i.on { background: var(--accent); }
+.tlogo { display: flex; gap: 10px; align-items: center; justify-content: center; margin-top: 8px; }
+.tlogo img { border-radius: 9px; }
+.tlogo span { font-family: 'Caprasimo', Georgia, serif; font-size: 26px; }
+.tstep { text-align: center; text-transform: uppercase; letter-spacing: .8px; font-size: 11.5px; font-weight: 700; color: var(--muted); }
+.tbox h2 { font-family: 'Caprasimo', Georgia, serif; font-weight: 400; font-size: 26px; line-height: 1.2; text-align: center; margin: 0; }
+.tsub { text-align: center; color: var(--muted); margin: 0; }
+.tq { font-weight: 700; margin: 8px 0 0; }
+.tlist { margin: 4px 0; padding-left: 20px; display: flex; flex-direction: column; gap: 8px; font-size: 14px; }
+.tchoices { display: flex; gap: 8px; flex-wrap: wrap; }
+.tchoices button { flex: 1; min-width: 110px; padding: 12px; background: var(--surface); border: 1px solid var(--line); font-size: 14px; }
+.tchoices button.on, .tcard2.on { border-color: var(--accent); background: var(--accent-soft); box-shadow: 0 0 0 1px var(--accent); }
+.tcards { display: flex; flex-direction: column; gap: 8px; }
+.tcard2 { display: flex; justify-content: space-between; align-items: center; gap: 12px; text-align: left; background: var(--surface); border: 1px solid var(--line); padding: 12px 14px; border-radius: 12px; }
+.tcard2 span { display: flex; flex-direction: column; gap: 2px; }
+.tcard2 small { color: var(--muted); font-weight: 500; }
+.tcard2 em { font-style: normal; font-size: 11.5px; font-weight: 700; white-space: nowrap; border: 1px solid var(--line); border-radius: 999px; padding: 3px 9px; }
+.tnav { display: flex; gap: 8px; align-items: center; margin-top: 8px; }
+.tnav span { flex: 1; }
+.tnav button { padding: 11px 18px; font-size: 14px; }
+.coach { position: fixed; z-index: 30; left: 50%; bottom: 18px; transform: translateX(-50%); width: min(420px, calc(100% - 24px)); background: var(--surface); border: 1px solid var(--accent); border-radius: 14px; padding: 12px 14px; box-shadow: 0 8px 30px rgba(0,0,0,.35); display: flex; flex-direction: column; gap: 4px; }
+.coach p { margin: 2px 0 6px; }
+.cstep { font-size: 11px; color: var(--muted); font-weight: 700; text-transform: uppercase; letter-spacing: .6px; }
+.steep { text-align: center; padding: 6px 0; }
+.steep b { font-family: 'Caprasimo', Georgia, serif; font-weight: 400; font-size: 22px; }
+.tabs button.pulse, .iconbtn.pulse { box-shadow: 0 0 0 2px var(--band-on); }
+
+.actions2 button { white-space: nowrap; }
