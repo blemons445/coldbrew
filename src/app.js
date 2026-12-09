@@ -1,6 +1,6 @@
 import { analyze, CHANNELS, GOALS, SWAPS } from './grader.js';
 import { computeInsights, predictReply, topFindings, STATUSES, isReply, followUpDue, FOLLOW_DAYS } from './stats.js';
-import { review, council, copyPrompt, READY_AT, CLAUDE_MODELS, setSpendHooks, AIError, extractFacts, writeVersions, STYLES, systemPrompt, userPrompt } from './ai.js';
+import { review, council, copyPrompt, summarizeNotes, READY_AT, CLAUDE_MODELS, setSpendHooks, AIError, extractFacts, writeVersions, STYLES, systemPrompt, userPrompt } from './ai.js';
 import { PROVIDERS, LOCAL_APPS, migrateSettings, modelOf, keyOf, priceOf, usdOf, tokensOf, setupGap, listModels, testProvider } from './providers.js';
 import { BANNED, findBanned } from './banned.js';
 import { parseCSVObjects, toCSV, pick } from './csv.js';
@@ -157,7 +157,7 @@ function renderRecFace() {
 /* ---------------- Tabs ---------------- */
 function showTab(name) {
   if (name === 'insights') { name = 'settings'; setTimeout(() => openSettingsPane && openSettingsPane('data'), 0); }
-  $$('.top [data-tab]').forEach((b) => b.classList.toggle('on', b.dataset.tab === name));
+  $$('header.top [data-tab]').forEach((b) => b.classList.toggle('on', b.dataset.tab === name));
   if (name === 'today') renderToday();
   $$('.tab').forEach((s) => s.classList.toggle('on', s.id === 'tab-' + name));
   if (name === 'log') renderLog();
@@ -166,7 +166,7 @@ function showTab(name) {
   if (isFull) history.replaceState(null, '', '#' + name);
   else set('lastTab', name);
 }
-$$('.top [data-tab]').forEach((b) => b.addEventListener('click', () => showTab(b.dataset.tab)));
+$$('header.top [data-tab]').forEach((b) => b.addEventListener('click', () => showTab(b.dataset.tab)));
 if (isPanel) {
   $('#openFull').textContent = '×';
   $('#openFull').title = 'Close panel';
@@ -174,7 +174,7 @@ if (isPanel) {
 }
 $('#openFull').addEventListener('click', () => {
   if (isPanel) { portReady().then(() => port.postMessage({ event: 'close' })); return; }
-  const on = $('.top [data-tab].on');
+  const on = $('header.top [data-tab].on');
   openFull(on ? on.dataset.tab : 'today');
 });
 // File pickers close extension popups, so send imports to the full view.
@@ -511,12 +511,13 @@ $('#logBtn').addEventListener('click', async () => {
   if (checkinKey) {
     const now = new Date().toISOString();
     const p = people[checkinKey] || (people[checkinKey] = { name: ctx.name, company: ctx.company });
-    const kind = goal === 'referral' ? 'recruit' : 'checkin';
+    const kind = goal === 'referral' ? 'recruit' : goal === 'thanks' ? 'thanks' : 'checkin';
+    if (kind === 'thanks' && p.chat) p.chat.thankedAt = now;
     p.touches = [...(p.touches || []), { at: now, kind, channel, subject: $('#subject').value.trim(), body, score: r.total }];
     await set('people', people);
     const who = p.name || ctx.name || 'them';
     endCheckIn(true);
-    toast(kind === 'recruit' ? `Logged. Good luck with ${who}'s team.` : `Check-in with ${who} logged. Next one is on the calendar.`);
+    toast(kind === 'recruit' ? `Logged. Good luck with ${who}'s team.` : kind === 'thanks' ? `Thank-you to ${who} logged. Tell them how it turns out later.` : `Check-in with ${who} logged. Next one is on the calendar.`);
     return;
   }
   const parent = parentEntry();
@@ -567,10 +568,21 @@ function todoItems() {
     kind: p.recruitDue ? 'recruit' : 'checkin', id: p.key, name: p.name, company: p.company, age: p.since,
     sub: p.recruitDue ? `Recruiting season at ${p.company || 'their company'}` : `Check in · last talked ${p.since >= 999 ? 'a while' : wks(p.since)} ago`,
   }));
-  // Check-ins first: they're the relationships you already have.
-  return [...net.sort((a, b) => b.age - a.age), ...due.sort((a, b) => a.age - b.age)];
+  const chats = buildNetwork(log, people).filter(hasChat).map((p) => ({ p, st: chatStage(p) })).filter((x) => x.st).map(({ p, st }) => ({
+    kind: 'chat', id: p.key, name: p.name, company: p.company, age: 0,
+    sub: st === 'prep' ? (p.chat?.at ? `Coffee chat ${new Date(p.chat.at).toLocaleString(undefined, { weekday: 'short', hour: 'numeric', minute: '2-digit' })} · get your questions ready` : 'Coffee chat booked · add the time and your questions')
+      : st === 'debrief' ? 'How did your chat go? Debrief while it\'s fresh' : 'Send your thank-you today',
+  }));
+  // Chats first, then check-ins (relationships you already have), then follow-ups.
+  return [...chats, ...net.filter((x) => !chats.some((c) => c.id === x.id)).sort((a, b) => b.age - a.age), ...due.sort((a, b) => a.age - b.age)];
 }
 let todoAll = false;
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-openperson]'); if (!b) return;
+  e.preventDefault(); showTab('network');
+  const el = $(`.person[data-key="${CSS.escape(b.dataset.openperson)}"]`);
+  if (el) { el.scrollIntoView({ block: 'center' }); el.classList.add('flash'); setTimeout(() => el.classList.remove('flash'), 1200); }
+});
 function renderToday() {
   const el = $('#todoList'); if (!el || !settings) return;
   const items = todoItems();
@@ -582,7 +594,7 @@ function renderToday() {
   el.innerHTML = items.length ? shown.map((t) => `
     <div class="todo">${avatar(t.name, t.company)}
       <div class="tw"><b>${esc(t.name)}${t.company ? ` <span class="muted">· ${esc(t.company)}</span>` : ''}</b><span class="muted small">${esc(t.sub)}</span></div>
-      <button class="primary sm" type="button" ${t.kind === 'follow' ? `data-follow="${esc(t.id)}"` : `data-checkin="${esc(t.id)}"${t.kind === 'recruit' ? ' data-recruit="1"' : ''}`}>Write</button>
+      ${t.kind === 'chat' ? `<button class="primary sm" type="button" data-openperson="${esc(t.id)}">Open</button>` : `<button class="primary sm" type="button" ${t.kind === 'follow' ? `data-follow="${esc(t.id)}"` : `data-checkin="${esc(t.id)}"${t.kind === 'recruit' ? ' data-recruit="1"' : ''}`}>Write</button>`}
     </div>`).join('') + (items.length > shown.length ? `<button class="ghost sm" type="button" id="todoMore">Show all ${items.length}</button>` : '')
     : `<div class="empty">Nothing due today. Write someone new on the <a href="#" data-goto="grade">Write</a> tab, or let it steep.</div>`;
   const m = $('#todoMore'); if (m) m.onclick = () => { todoAll = true; renderToday(); };
@@ -676,6 +688,111 @@ const savePeople = debounce(() => set('people', people), 300);
 const personRec = (p) => (people[p.key] ||= { name: p.name, company: p.company, role: p.role, channel: p.channel, status: p.status });
 let netOpen = null;
 
+/* Coffee chats: prep before, debrief right after, then the thank-you. */
+const Speech = globalThis.SpeechRecognition || globalThis.webkitSpeechRecognition;
+const hasChat = (p) => ['meeting', 'coffee'].includes(p.status) || (p.chat && !p.chat.closed);
+function chatStage(p) {
+  const c = p.chat || {};
+  if (c.closed) return null;
+  if (c.thankedAt) return null;
+  if (c.mood) return 'thanks';
+  const at = Date.parse(c.at || '');
+  if (Number.isFinite(at) && at > Date.now()) return 'prep';
+  return p.status === 'meeting' && !Number.isFinite(at) ? 'prep' : 'debrief';
+}
+function chatPanel(p) {
+  if (!hasChat(p)) return '';
+  const st = chatStage(p); if (!st) return '';
+  const c = p.chat || {};
+  const k = esc(p.key);
+  if (st === 'prep') return `<div class="chat">
+    <b>Coffee chat</b>
+    <label>When is it?<input type="datetime-local" data-chat="at" value="${esc(c.at || '')}"></label>
+    <ul class="tips"><li>Keep a pen and paper handy. Typing is loud on calls.</li><li>Have your notes on them open, and 3 questions ready.</li></ul>
+    <label>3 questions to ask<textarea data-chat="questions" rows="3" placeholder="How did you decide between audit and advisory?">${esc(c.questions || '')}</textarea></label>
+    <div class="row gap"><button class="secondary sm" type="button" data-chatgo="debrief" data-k="${k}">The chat happened</button></div></div>`;
+  if (st === 'debrief') return `<div class="chat">
+    <b>How did it go?</b>
+    <div class="row gap">${[['great', 'Great'], ['fine', 'Fine'], ['meh', 'Not great']].map(([v, l]) => `<button type="button" class="secondary sm" data-mood="${v}" data-k="${k}">${l}</button>`).join('')}</div></div>`;
+  return `<div class="chat">
+    <b>Chat: ${c.mood === 'great' ? 'went great' : c.mood === 'fine' ? 'went fine' : 'not great'}</b>
+    <label>Read your notes out loud, everything you wrote down<textarea data-chat="notes" rows="4" placeholder="She said to shadow 20 calls before my first dial...">${esc(c.notes || '')}</textarea></label>
+    <div class="row gap wrap">
+      ${Speech ? `<button type="button" class="secondary sm" data-dictate="${k}">${dictating === p.key ? 'Stop' : 'Dictate'}</button>` : ''}
+      <button type="button" class="secondary sm" data-sumup="${k}">Sum it up</button>
+      <span class="muted small" data-chatstatus></span>
+    </div>
+    ${(c.points || []).length ? `<p class="small muted" style="margin:4px 0 0">Star the 1 or 2 to mention in your thank-you.</p><ul class="points">${c.points.map((x, i) => `<li><button type="button" class="star ${x.star ? 'on' : ''}" data-star="${i}" data-k="${k}" aria-pressed="${!!x.star}" aria-label="Star this point">★</button><span>${esc(x.text)}</span></li>`).join('')}</ul>` : ''}
+    ${c.mood === 'great' ? `<label>Is there a role you want a referral for? Paste the link<input data-chat="link" value="${esc(c.link || '')}" placeholder="https://careers.example.com/..."></label>` : ''}
+    <div class="row gap wrap"><button type="button" class="primary sm" data-thank="${k}">Write the thank-you</button><a href="#" class="muted small" data-chatdone="${k}">Skip</a></div>
+    <p class="muted small" style="margin:0">Same day is the norm. Within 3 hours is even better.</p></div>`;
+}
+let dictating = null, recog = null;
+function chatRec(key) { const p = buildNetwork(log, people).find((x) => x.key === key); if (!p) return {}; const r = personRec(p); r.chat = r.chat || {}; return r.chat; }
+$('#netList').addEventListener('input', (e) => {
+  const f = e.target.dataset.chat; if (!f) return;
+  chatRec(e.target.closest('.person').dataset.key)[f] = e.target.value;
+  savePeople();
+});
+$('#netList').addEventListener('change', (e) => { if (e.target.dataset.chat === 'at') { renderNetwork(); renderToday(); } });
+$('#netList').addEventListener('click', async (e) => {
+  const t = e.target.closest('[data-chatgo],[data-mood],[data-star],[data-thank],[data-chatdone],[data-sumup],[data-dictate]'); if (!t) return;
+  e.preventDefault();
+  const key = t.closest('.person').dataset.key;
+  const c = chatRec(key);
+  if (t.dataset.chatgo) { c.at = c.at && Date.parse(c.at) > Date.now() ? new Date(Date.now() - 6e4).toISOString().slice(0, 16) : c.at || new Date(Date.now() - 6e4).toISOString().slice(0, 16); }
+  if (t.dataset.mood) { c.mood = t.dataset.mood; c.doneAt = new Date().toISOString(); const p = buildNetwork(log, people).find((x) => x.key === key); if (p) { const r = personRec(p); r.touches = [...(r.touches || []), { at: c.doneAt, kind: 'talked' }]; if (p.status === 'meeting') { r.status = 'coffee'; log.filter((x) => p.entryIds.includes(x.id)).forEach((x) => { if (x.status === 'meeting') x.status = 'coffee'; }); saveLog(log); } } }
+  if (t.dataset.star != null) { const pt = c.points[+t.dataset.star]; const on = c.points.filter((x) => x.star).length; if (!pt.star && on >= 2) { toast('Two is plenty. Unstar one first.'); return; } pt.star = !pt.star; }
+  if (t.dataset.chatdone) { c.closed = true; }
+  if (t.dataset.sumup) {
+    const st = $('[data-chatstatus]', t.closest('.chat'));
+    const notes = (c.notes || '').trim();
+    if (!notes) { toast('Add your notes first'); return; }
+    if (setupGap(settings)) { c.points = notes.split(/\n+|(?<=[.!?])\s+/).map((x) => x.trim()).filter((x) => x.length > 3).slice(0, 7).map((text) => ({ text })); }
+    else {
+      await requestOrigins(originsFor());
+      st.innerHTML = '<span class="spinner"></span>';
+      try { const r = await summarizeNotes(settings, { notes, name: c.name }); c.points = r.points.map((text) => ({ text })); }
+      catch (err) { st.innerHTML = `<span class="warn">${esc(err.message)}</span>`; return; }
+    }
+  }
+  if (t.dataset.dictate) {
+    if (dictating) { recog && recog.stop(); dictating = null; renderNetwork(); return; }
+    try {
+      recog = new Speech(); recog.continuous = true; recog.interimResults = false; recog.lang = 'en-US';
+      recog.onresult = (ev) => { const said = [...ev.results].slice(ev.resultIndex).map((r) => r[0].transcript).join(' '); c.notes = [(c.notes || '').trim(), said.trim()].filter(Boolean).join(' '); savePeople(); const ta = $(`.person[data-key="${CSS.escape(key)}"] textarea[data-chat="notes"]`); if (ta) ta.value = c.notes; };
+      recog.onend = () => { dictating = null; renderNetwork(); };
+      recog.onerror = () => toast("Dictation isn't available here. Type your notes instead.");
+      recog.start(); dictating = key;
+    } catch { toast("Dictation isn't available here. Type your notes instead."); }
+  }
+  if (t.dataset.thank) {
+    const p = buildNetwork(log, people).find((x) => x.key === key); if (!p) return;
+    startThankYou(p, c);
+    return;
+  }
+  await set('people', people); renderNetwork(); renderToday();
+});
+function startThankYou(p, c) {
+  followParent = null; checkinKey = p.key;
+  setChannel(p.channel === 'linkedin_note' ? 'linkedin_msg' : p.channel || 'email'); setGoal('thanks'); checkinKey = p.key;
+  const starred = (c.points || []).filter((x) => x.star).map((x) => x.text);
+  const rest = (c.points || []).filter((x) => !x.star).map((x) => x.text);
+  $('#rName').value = p.name || ''; $('#rCompany').value = p.company || ''; $('#rRole').value = p.role || '';
+  $('#rNotes').value = [
+    `Coffee chat ${c.mood === 'great' ? 'went great' : c.mood === 'fine' ? 'went fine' : 'was just okay'}.`,
+    starred.length ? 'Mention these: ' + starred.join(' | ') : '',
+    rest.length ? 'Other notes: ' + rest.join(' | ') : !starred.length && c.notes ? 'Notes: ' + c.notes : '',
+    c.mood === 'great' && c.link ? `Role I'd like a referral for: ${c.link}` : '',
+  ].filter(Boolean).join('\n');
+  $('#rVariant').value = 'thanks'; $('#subject').value = channel === 'email' ? 'thank you' : ''; $('#body').value = '';
+  $('#recipientBox').open = true;
+  research = { sources: [], facts: [], work: '' }; renderResearch();
+  showTab('grade'); renderFollowBanner(); regrade(); saveDraft();
+  toast(setupGap(settings) ? 'Your chat notes are in. Write it in your words, or use Copy prompt.' : 'Your chat notes are in. Write it, or hit Grade my message on a rough draft.', 4000);
+  $('#body').focus();
+}
+
 function renderNetwork() {
   const net = buildNetwork(log, people);
   const h = networkHealth(net);
@@ -696,11 +813,12 @@ function renderNetwork() {
         <a href="#" data-pact="talked">We talked</a>
         <a href="#" data-pact="edit">${netOpen === p.key ? 'Done' : 'Notes + schedule'}</a>
       </div>
+      ${chatPanel(p)}
       ${netOpen === p.key ? `
         <label>What you've talked about, their advice, what you said you'd do<textarea data-pf="notes" placeholder="Coffee chat 11/12: told me to shadow 20 calls before my first dial. I said I'd send her my prospect list.">${esc(p.notes)}</textarea></label>
         <label>Things to remember about them<textarea data-pf="remember" placeholder="Runs marathons (Austin in Feb). Two kids. Aggie, class of '15. Big Astros fan.">${esc(p.remember)}</textarea></label>
         <div class="grid2">
-          <label>Check in<select data-pf="cadence">${CADENCES.map(([d, l]) => `<option value="${d}" ${p.cadence === d ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+          <label>Check in<select data-pf="cadence">${[...CADENCES, ...(CADENCES.some(([d]) => d === p.cadence) ? [] : [[p.cadence, `Every ${p.cadence} days`]])].map(([d, l]) => `<option value="${d}" ${p.cadence === d ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
           <label>Full-time apps open<select data-pf="recruitMonth"><option value="0">Don't remind me</option>${MONTHS.map((m, i) => `<option value="${i + 1}" ${p.recruitMonth === i + 1 ? 'selected' : ''}>${m}</option>`).join('')}</select></label>
         </div>
         ${p.touches.length ? `<ul class="touches">${p.touches.slice(-5).reverse().map((t) => `<li>${new Date(t.at).toLocaleDateString()} · ${t.kind === 'recruit' ? 'recruiting note' : t.kind === 'talked' ? 'talked' : 'check-in'}${t.body ? ': ' + esc(t.body.slice(0, 70)) + (t.body.length > 70 ? '...' : '') : ''}</li>`).join('')}</ul>` : ''}
@@ -777,6 +895,7 @@ const LOG_GROUPS = [
   ['due', 'Follow up due', (e) => followUpDue(e)],
   ['waiting', 'Waiting', (e) => e.status === 'sent'],
   ['no_reply', 'No reply', (e) => e.status === 'no_reply'],
+  ['accepted', 'Accepted', (e) => e.status === 'accepted'],
   ['replied', 'Replied', (e) => isReply(e)],
   ['chat', 'Chat booked or done', (e) => e.status === 'meeting' || e.status === 'coffee'],
   ['further', 'Referral, interview or offer', (e) => ['referral', 'interview', 'offer'].includes(e.status)],
@@ -828,20 +947,31 @@ function renderLog() {
       </div>
       <div class="l2"><span>${esc(CHANNELS[e.channel]?.short || e.channel)}</span><span>${e.sentAt ? new Date(e.sentAt).toLocaleDateString() : ''}</span>${e.variant ? `<span>${esc(e.variant)}</span>` : ''}${e.role ? `<span>${esc(e.role)}</span>` : ''}
         <span style="flex:1"></span><a href="#" data-act="toggle">Message</a>${e.followUps ? `<span>↻ ${e.followUps} follow-up${e.followUps > 1 ? 's' : ''}</span>` : ''}${followUpDue(e) ? `<a href="#" data-follow="${e.id}" class="warn">Follow up</a>` : !isReply(e) && e.status !== 'bounced' && (e.followUps || 0) < FOLLOW_DAYS.length ? `<a href="#" data-follow="${e.id}">Follow up</a>` : ''}<a href="#" data-act="reuse">Reuse</a><a href="#" data-act="del" class="${pendingDelete === e.id ? 'warn' : ''}">${pendingDelete === e.id ? 'Confirm delete' : 'Delete'}</a></div>
+      <div class="stbtns" role="group" aria-label="What happened">${QUICK_STATUS.map(([v, l]) => `<button type="button" data-st="${v}" class="${e.status === v ? 'on' : ''}" aria-pressed="${e.status === v}">${l}</button>`).join('')}</div>
       <div class="txt hidden">${e.subject ? `<b>${esc(e.subject)}</b>\n\n` : ''}${esc(e.body)}</div>
     </div>`).join('') + (rows.length > logLimit ? `<button class="ghost sm" id="moreLog" type="button">Show more (${rows.length - logLimit})</button>` : '');
   const more = $('#moreLog');
   if (more) more.onclick = () => { logLimit += 200; renderLog(); };
 }
 $('#logSearch').addEventListener('input', debounce(renderLog, 150));
+// One tap for the four things that happen most. The menu has the rest (coffee chat done, referral, interview, offer).
+const QUICK_STATUS = [['replied', 'Replied'], ['accepted', 'Accepted'], ['meeting', 'Chat booked'], ['no_reply', 'No reply']];
+$('#logList').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-st]'); if (!b) return;
+  const sel = $('select[data-act="status"]', b.closest('.entry'));
+  const cur = log.find((x) => x.id === b.closest('.entry').dataset.id);
+  sel.value = cur && cur.status === b.dataset.st ? 'sent' : b.dataset.st; // tap again to undo
+  sel.dispatchEvent(new Event('change', { bubbles: true }));
+});
 $('#logList').addEventListener('change', async (e) => {
   if (e.target.dataset.act !== 'status') return;
   const id = e.target.closest('.entry').dataset.id;
   const entry = log.find((x) => x.id === id);
   entry.status = e.target.value;
+  if (entry.status === 'accepted') entry.acceptedAt = entry.acceptedAt || new Date().toISOString();
   entry.repliedAt = isReply(entry) ? entry.repliedAt || new Date().toISOString() : null;
   await saveLog(log); refreshInsights(); renderLog(); renderDue();
-  if (isReply(entry) && entry.name && !people[personKey(entry.name, entry.company)]) toast(`${entry.name} is in your Network now. Add a note about them there.`);
+  if ((isReply(entry) || entry.status === 'accepted') && entry.name && !people[personKey(entry.name, entry.company)]) toast(entry.status === 'meeting' ? `Chat booked with ${entry.name}. Prep notes are waiting in Network.` : `${entry.name} is in your Network now. Add a note about them there.`);
 });
 $('#logList').addEventListener('click', async (e) => {
   const a = e.target.closest('[data-act]');

@@ -318,3 +318,14 @@ ${styles.map((k) => `- style "${k}": ${STYLES[k].guide}`).join('\n')}`;
   if (!versions.length) throw new AIError('No versions came back. Try again.');
   return { versions, engine: used };
 }
+
+/* ---------- After a coffee chat: turn spoken or typed notes into key points ---------- */
+const POINTS_SCHEMA = {
+  type: 'object', additionalProperties: false, required: ['points'],
+  properties: { points: { type: 'array', items: { type: 'string' }, description: '3 to 7 key points, each one short line in plain words' } },
+};
+export async function summarizeNotes(settings, { notes, name }) {
+  const system = `You turn a student's raw notes from a coffee chat into 3 to 7 short key points: advice they got, details from the person's story, and anything they said they'd do. Use only what the notes say. Never add anything. Keep the student's words where you can.\n\n${SAFETY}`;
+  const r = await callJSON(settings, { system, user: `Chat with ${name || 'them'}. Notes:\n<notes>\n${notes}\n</notes>`, schema: POINTS_SCHEMA, maxTokens: 800 });
+  return { points: (r.json.points || []).map((x) => String(x).trim()).filter(Boolean).slice(0, 7), usd: r.usd };
+}

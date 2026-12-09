@@ -3,6 +3,7 @@ import { analyze, FEATURE_LABELS } from './grader.js';
 
 export const STATUSES = [
   ['sent', 'Sent, waiting'],
+  ['accepted', 'Accepted connection'],
   ['replied', 'Replied'],
   ['positive', 'Positive reply'],
   ['meeting', 'Call booked'],
@@ -15,7 +16,7 @@ export const STATUSES = [
 ];
 const REPLY = new Set(['replied', 'positive', 'meeting', 'coffee', 'referral', 'interview', 'offer']);
 // How far each status got in the job-hunt pipeline.
-export const STAGE_RANK = { sent: 0, no_reply: 0, bounced: -1, replied: 1, positive: 1, meeting: 2, coffee: 2, referral: 3, interview: 4, offer: 5 };
+export const STAGE_RANK = { sent: 0, no_reply: 0, bounced: -1, accepted: 0.5, replied: 1, positive: 1, meeting: 2, coffee: 2, referral: 3, interview: 4, offer: 5 };
 export const FUNNEL = [[0, 'Contacted'], [1, 'Replied'], [2, 'Call or coffee chat'], [3, 'Referral'], [4, 'Interview'], [5, 'Offer']];
 
 // Follow-up schedule: first nudge after 3 days, second after 7 more. Then let it go.

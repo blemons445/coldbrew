@@ -167,16 +167,19 @@ test('network: repliers show up, check-ins come due on their cadence', () => {
   const now = Date.parse('2026-12-01T12:00:00Z');
   const ago = (d) => new Date(now - d * 864e5).toISOString();
   const log = [
-    { id: '1', name: 'Sarah Lee', company: 'Tanium', status: 'coffee', sentAt: ago(80), repliedAt: ago(50), channel: 'email' },
+    { id: '1', name: 'Sarah Lee', company: 'Tanium', status: 'coffee', sentAt: ago(120), repliedAt: ago(95), channel: 'email' },
+    { id: '4', name: 'Lee Park', company: 'Globex', status: 'accepted', sentAt: ago(40), channel: 'linkedin_note' },
     { id: '2', name: 'Mark Chen', company: 'Fabrikam', status: 'no_reply', sentAt: ago(20), channel: 'email' },
     { id: '3', name: 'Dana Ruiz', company: 'Contoso', status: 'replied', sentAt: ago(12), repliedAt: ago(10), channel: 'linkedin_msg' },
   ];
   const people = { [personKey('Dana Ruiz', 'Contoso')]: { cadence: 21, touches: [{ at: ago(2), kind: 'checkin' }] } };
   const net = buildNetwork(log, people, now);
-  assert.deepEqual(net.map((p) => p.name).sort(), ['Dana Ruiz', 'Sarah Lee']);
+  assert.deepEqual(net.map((p) => p.name).sort(), ['Dana Ruiz', 'Lee Park', 'Sarah Lee']);
+  assert.equal(net.find((p) => p.name === 'Lee Park').cadence, 180); // light tier
+  assert.equal(net.find((p) => p.name === 'Sarah Lee').cadence, 90); // had a chat
   const sarah = net.find((p) => p.name === 'Sarah Lee');
   assert.equal(sarah.due, true);
-  assert.equal(sarah.since, 50);
+  assert.equal(sarah.since, 95);
   const dana = net.find((p) => p.name === 'Dana Ruiz');
   assert.equal(dana.due, false);
   assert.equal(dana.nextIn, 19);
