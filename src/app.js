@@ -275,14 +275,16 @@ function renderResult(r) {
   }
   const ai = aiFor(r.body ?? $('#body').value);
   const banned = r.banned.length ? `<div class="mustfail"><b>Fails: banned phrase${r.banned.length > 1 ? 's' : ''}</b><ul>${r.banned.map((b) => `<li><q>${esc(b.found)}</q> ${esc(b.instead)}</li>`).join('')}</ul></div>` : '';
-  const warns = r.categories.flatMap((k) => k.notes.filter((n) => n.type === 'bad')).slice(0, 4);
+  const warns = r.categories.flatMap((k) => k.notes.filter((n) => n.type === 'bad'))
+    .filter((n) => !r.banned.some((b) => n.text.toLowerCase().includes(b.found.toLowerCase()))).slice(0, 4); // banned ones are already listed above
   const warnHtml = warns.length ? `<ul class="qwarn">${warns.map((n) => `<li>${esc(n.text)}</li>`).join('')}</ul>` : '';
   if (ai) {
-    const fails = ai.must_fails.length ? `<div class="mustfail"><b>Fails a Must rule</b><ul>${ai.must_fails.map((m) => `<li><b>${esc(m.rule)}</b>${m.quote ? ` <q>${esc(m.quote)}</q>` : ''} ${esc(m.fix)}</li>`).join('')}</ul></div>` : '';
+    const mf = r.banned.length ? ai.must_fails.filter((m) => !/banned/i.test(m.rule)) : ai.must_fails;
+    const fails = mf.length ? `<div class="mustfail"><b>Fails a Must rule</b><ul>${mf.map((m) => `<li><b>${esc(m.rule)}</b>${m.quote ? ` <q>${esc(m.quote)}</q>` : ''} ${esc(m.fix)}</li>`).join('')}</ul></div>` : '';
     const shown = r.banned.length ? Math.min(ai.score, 59) : ai.score; // a banned phrase is a fail, whatever the AI said
     const ready = shown >= READY_AT && !ai.must_fails.length;
     el.innerHTML = `
-      <div class="head">${ring(shown, letter(shown))}<div><div class="verdict">${ready ? 'Ready to send. ' : ''}${esc(ai.verdict)}</div>${ai.what_is_good ? `<div class="good small">✓ ${esc(ai.what_is_good)}</div>` : ''}</div></div>
+      <div class="head">${ring(shown, letter(shown))}<div><div class="verdict">${ready ? 'Ready to send. ' : ''}${r.banned.length && ai.score > shown ? `Fails on a banned phrase. Take it out and this scores about ${ai.score}.` : esc(ai.verdict)}</div>${ai.what_is_good ? `<div class="good small">✓ ${esc(ai.what_is_good)}</div>` : ''}</div></div>
       ${banned}${fails}
       ${ready ? `<div class="row gap" style="margin-top:10px"><button class="primary sm" type="button" id="copyReady">Copy and send it</button></div>` : ''}
       ${ai.fixes.length ? `<ol class="fixes">${ai.fixes.map((f, i) => `<li><b>${esc(f.issue)}</b>${esc(f.fix)}${f.better_line ? `<span class="better">${esc(f.better_line)}</span>` : ''}</li>`).join('')}</ol>` : ''}
