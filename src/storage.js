@@ -22,7 +22,19 @@ export async function set(key, value) {
 export const isExtension = hasExt && !!(ext.runtime && ext.runtime.id);
 
 export const DEFAULT_SETTINGS = {
-  mode: 'rules',            // rules | claude | ollama | hybrid
+  // provider (none | claude | openai | gemini | local) is set by migrateSettings, from the old mode setting if you had one
+  mode: 'rules',
+  openaiKey: '',
+  openaiModel: '',
+  geminiKey: '',
+  geminiModel: '',
+  localUrl: 'http://localhost:11434/v1',
+  localModel: '',
+  ownBanned: [],
+  offLimits: [],
+  voice: '',
+  stage: 'student',
+  backupNudge: true,
   claudeKey: '',
   claudeModel: 'claude-sonnet-5-5',
   claudeEffort: 'low',

@@ -1,6 +1,8 @@
 import { analyze, CHANNELS, GOALS, SWAPS } from './grader.js';
 import { computeInsights, predictReply, topFindings, STATUSES, isReply, followUpDue, FOLLOW_DAYS } from './stats.js';
-import { review, listOllamaModels, testClaude, reviewWithOllama, reviewWithClaude, CLAUDE_MODELS, setSpendHooks, AIError, extractFacts, writeVersions, STYLES } from './ai.js';
+import { review, council, copyPrompt, READY_AT, CLAUDE_MODELS, setSpendHooks, AIError, extractFacts, writeVersions, STYLES, systemPrompt, userPrompt } from './ai.js';
+import { PROVIDERS, LOCAL_APPS, migrateSettings, modelOf, keyOf, priceOf, usdOf, tokensOf, setupGap, listModels, testProvider } from './providers.js';
+import { BANNED, findBanned } from './banned.js';
 import { parseCSVObjects, toCSV, pick } from './csv.js';
 import { grabFromPage, insertIntoPage, grabResearch, pageContext } from './page.js';
 import { ext, isExtension, get, set, getSettings, saveSettings, getLog, saveLog } from './storage.js';
@@ -100,12 +102,10 @@ function requestOrigins(origins) {
   if (!isExtension || !ext.permissions) return Promise.resolve(true);
   try { return ext.permissions.request({ origins }).catch(() => false); } catch { return Promise.resolve(false); }
 }
-const ollamaOrigin = (u) => { try { const x = new URL(u || 'http://localhost:11434'); return `${x.protocol}//${x.hostname}/*`; } catch { return 'http://localhost/*'; } };
-function originsForMode(mode) {
-  const o = [];
-  if (mode === 'claude' || mode === 'hybrid') o.push('https://api.anthropic.com/*');
-  if (mode === 'ollama' || mode === 'hybrid') o.push(ollamaOrigin(settings.ollamaUrl));
-  return o;
+const localOrigin = (u) => { try { const x = new URL(u || LOCAL_APPS[0][2]); return `${x.protocol}//${x.hostname}/*`; } catch { return 'http://localhost/*'; } };
+function originsFor(p = settings.provider) {
+  if (p === 'local') return [localOrigin(settings.localUrl)];
+  return PROVIDERS[p] && PROVIDERS[p].host ? [PROVIDERS[p].host] : [];
 }
 
 /* ---------------- Faces: profile photos + company logos ---------------- */
@@ -183,12 +183,12 @@ $$('.filebtn').forEach((l) => l.addEventListener('click', (e) => {
 }));
 
 /* ---------------- Grade ---------------- */
-const fields = ['subject', 'body', 'rName', 'rCompany', 'rRole', 'rNotes', 'rVariant'];
+const fields = ['subject', 'body', 'rName', 'rCompany', 'rRole', 'rNotes', 'rVariant', 'learn'];
 let research = { sources: [], facts: [], work: '' };
 const checkedFacts = () => research.facts.filter((f) => f.checked && (f.verified || f.manual));
 const ctxNow = () => ({
   name: $('#rName').value.trim(), company: $('#rCompany').value.trim(), role: $('#rRole').value.trim(), notes: $('#rNotes').value.trim(),
-  facts: checkedFacts().map((f) => `${f.fact} ${f.quote || ''}`.trim()), work: $('#workSample').value.trim(), about: settings?.about || '',
+  facts: checkedFacts().map((f) => `${f.fact} ${f.quote || ''}`.trim()), work: $('#workSample').value.trim(), about: settings?.about || '', learn: $('#learn').value.trim(),
 });
 
 let goal = 'cold';
@@ -196,9 +196,13 @@ let followParent = null; // id of the log entry we're following up on
 let checkinKey = null;   // person we're checking in with (Network tab)
 let people = {};         // what you've saved about each person: notes, cadence, touches
 $('#goal').innerHTML = Object.entries(GOALS).map(([k, g]) => `<option value="${k}">${g.label}</option>`).join('');
+// Goal chips: picked for you from context (a follow-up, a check-in), never locked.
+$('#goalChips').innerHTML = Object.entries(GOALS).map(([k, g]) => `<button type="button" role="radio" data-goal="${k}">${esc(g.label)}</button>`).join('');
+$('#goalChips').addEventListener('click', (e) => { const b = e.target.closest('[data-goal]'); if (b) { setGoal(b.dataset.goal); saveDraft(); } });
 function setGoal(g) {
   goal = GOALS[g] ? g : 'cold';
   $('#goal').value = goal;
+  $$('#goalChips button').forEach((b) => { b.classList.toggle('on', b.dataset.goal === goal); b.setAttribute('aria-checked', String(b.dataset.goal === goal)); });
   if (goal !== 'follow_up' && followParent) { followParent = null; renderFollowBanner(); }
   if (goal !== 'checkin' && goal !== 'referral' && checkinKey) { checkinKey = null; renderFollowBanner(); }
   regrade();
@@ -224,9 +228,19 @@ const saveDraft = debounce(() => {
 function gradeColor(g) { return 'g' + (g === '-' ? 'F' : g); }
 function gradeVar(g) { return `var(--g-${(g === '-' ? 'f' : g).toLowerCase()})`; }
 
+// The AI grade only counts for the exact text it graded.
+const aiFor = (body) => (lastAI && lastAI.graded === body ? lastAI : null);
+let rewrites = 0;                // rewrites used on this message
+let draftStarted = Date.now();   // for the gentle "send it" nudge
+
 function regrade() {
   const body = $('#body').value;
   const r = analyze(body, { subject: $('#subject').value, channel, goal, ctx: ctxNow(), noteLimit: settings.noteLimit });
+  r.banned = findBanned(`${$('#subject').value}\n${body}`, settings.ownBanned);
+  r.flags = [
+    ...r.banned.map((b) => `Banned phrase: "${b.found}". ${b.instead}`),
+    ...r.categories.flatMap((k) => k.notes.filter((n) => n.type === 'bad').map((n) => n.text)),
+  ];
   lastReport = r;
   const c = r.stats;
   if (channel === 'linkedin_note') {
@@ -234,9 +248,11 @@ function regrade() {
     $('#counter').innerHTML = `<span class="${over ? 'warn' : ''}">${c.chars || 0}/${settings.noteLimit} chars</span>`;
   } else $('#counter').textContent = `${c.words || 0} words`;
   const ctx = ctxNow();
-  $('#recSummary').textContent = [ctx.name, ctx.company].filter(Boolean).join(' · ') || '(optional, improves the score)';
+  $('#recSummary').textContent = [ctx.name, ctx.company].filter(Boolean).join(' · ') || '(optional, improves the grade)';
+  $('#learnWrap').classList.toggle('hidden', ['follow_up', 'checkin', 'thanks'].includes(goal));
   renderRecFace();
   renderResult(r);
+  renderCosts();
 }
 
 function ring(score, grade) {
@@ -246,18 +262,44 @@ function ring(score, grade) {
     <circle cx="38" cy="38" r="${R}" fill="none" stroke="${gradeVar(grade)}" stroke-width="7" stroke-linecap="round" stroke-dasharray="${C}" stroke-dashoffset="${off}"/></svg>
     <div class="num">${score}<small class="${gradeColor(grade)}">${grade}</small></div></div>`;
 }
+const letter = (n) => (n >= 90 ? 'A' : n >= 80 ? 'B' : n >= 70 ? 'C' : n >= 60 ? 'D' : 'F');
 
+// Instant checks run on every keystroke. With an AI picked, they're warnings
+// only and the AI gives the grade. With no AI, the quick score shows too.
 function renderResult(r) {
   const el = $('#result');
   if (r.empty) {
-    el.innerHTML = `<div class="empty">${esc(r.verdict)}<br><span class="small">Scores personalization, the ask, length, focus, clarity, tone${channel === 'email' ? ', and subject' : ''}.</span></div>`;
+    el.innerHTML = `<div class="empty">${esc(r.verdict)}<br><span class="small">${settings.provider === 'none' ? 'Quick checks run as you type.' : 'Quick checks run as you type. Grade my message for the full grade.'}</span></div>`;
+    return;
+  }
+  const ai = aiFor(r.body ?? $('#body').value);
+  const banned = r.banned.length ? `<div class="mustfail"><b>Fails: banned phrase${r.banned.length > 1 ? 's' : ''}</b><ul>${r.banned.map((b) => `<li><q>${esc(b.found)}</q> ${esc(b.instead)}</li>`).join('')}</ul></div>` : '';
+  const warns = r.categories.flatMap((k) => k.notes.filter((n) => n.type === 'bad')).slice(0, 4);
+  const warnHtml = warns.length ? `<ul class="qwarn">${warns.map((n) => `<li>${esc(n.text)}</li>`).join('')}</ul>` : '';
+  if (ai) {
+    const fails = ai.must_fails.length ? `<div class="mustfail"><b>Fails a Must rule</b><ul>${ai.must_fails.map((m) => `<li><b>${esc(m.rule)}</b>${m.quote ? ` <q>${esc(m.quote)}</q>` : ''} ${esc(m.fix)}</li>`).join('')}</ul></div>` : '';
+    const shown = r.banned.length ? Math.min(ai.score, 59) : ai.score; // a banned phrase is a fail, whatever the AI said
+    const ready = shown >= READY_AT && !ai.must_fails.length;
+    el.innerHTML = `
+      <div class="head">${ring(shown, letter(shown))}<div><div class="verdict">${ready ? 'Ready to send. ' : ''}${esc(ai.verdict)}</div>${ai.what_is_good ? `<div class="good small">✓ ${esc(ai.what_is_good)}</div>` : ''}</div></div>
+      ${banned}${fails}
+      ${ready ? `<div class="row gap" style="margin-top:10px"><button class="primary sm" type="button" id="copyReady">Copy and send it</button></div>` : ''}
+      ${ai.fixes.length ? `<ol class="fixes">${ai.fixes.map((f, i) => `<li><b>${esc(f.issue)}</b>${esc(f.fix)}${f.better_line ? `<span class="better">${esc(f.better_line)}</span>` : ''}</li>`).join('')}</ol>` : ''}
+      ${ai.opinions ? `<details class="council"><summary>What each reviewer said</summary>${ai.opinions.map((o) => `<div class="op"><b>${esc(o.label)}</b> <span class="muted">${o.score}</span><p>${esc(o.take)}</p>${o.problems.length ? `<ul>${o.problems.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}</div>`).join('')}</details>` : ''}`;
+    const cr = $('#copyReady'); if (cr) cr.onclick = () => copy((channel === 'email' && $('#subject').value ? `Subject: ${$('#subject').value}\n\n` : '') + $('#body').value);
+    return;
+  }
+  if (settings.provider !== 'none') {
+    el.innerHTML = `<div class="qhead"><b>Quick check</b><span class="muted small">Grade my message for your score and fixes.</span></div>${banned}${warnHtml || (banned ? '' : '<p class="good small">✓ Nothing obvious to fix. Grade it for the full read.</p>')}`;
     return;
   }
   const pred = predictReply(r.features, insights);
   const predHtml = pred ? `<div class="predict muted">Based on your ${insights.n} logged sends: <b>~${pct(pred.p)} reply chance</b> (your average is ${pct(insights.rate)}).</div>` : '';
+  const total = r.banned.length ? Math.min(r.total, 59) : r.total;
   el.innerHTML = `
-    <div class="head">${ring(r.total, r.grade)}<div><div class="verdict">${esc(r.verdict)}</div>${predHtml}</div></div>
-    ${r.fixes.length ? `<ul class="fixes">${r.fixes.map((f) => `<li><b>${esc(f.category)} · +${Math.round(f.lost)} pts</b>${esc(f.text)}</li>`).join('')}</ul>` : ''}
+    <div class="head">${ring(total, letter(total))}<div><div class="verdict">${esc(r.verdict)}</div><div class="muted small">Quick score, no AI. Pick an AI in Settings, or use Copy prompt, for the full grade.</div>${predHtml}</div></div>
+    ${banned}
+    ${r.fixes.length ? `<ul class="fixes">${r.fixes.slice(0, 3).map((f) => `<li><b>${esc(f.category)} · +${Math.round(f.lost)} pts</b>${esc(f.text)}</li>`).join('')}</ul>` : ''}
     <div class="cats">${r.categories.map((k) => `
       <details class="cat"><summary><span>${esc(k.label)}</span><span class="muted">${k.score}/${k.max}</span>
         <span class="bar"><i style="width:${(k.score / k.max) * 100}%;background:${k.score / k.max >= 0.8 ? 'var(--good)' : k.score / k.max >= 0.5 ? 'var(--tip)' : 'var(--bad)'}"></i></span></summary>
@@ -286,79 +328,149 @@ $('#grab').addEventListener('click', async () => {
   }
 });
 
+/* Costs: an estimate on the buttons, the real number after each run. */
+const OUT_TOKENS = 1100;
+function fmtUsd(u) {
+  if (u == null) return '';
+  if (u < 0.005) return '<1¢';
+  if (u < 0.995) return `~${Math.round(u * 100)}¢`;
+  return `~$${u.toFixed(2)}`;
+}
+function estimate(calls = 1) {
+  const p = settings.provider;
+  if (p === 'none') return '';
+  if (p === 'local') return 'free';
+  const input = aiInput();
+  const inTok = tokensOf(systemPrompt(input) + userPrompt(input));
+  const price = priceOf(settings);
+  if (!price) return `~${Math.round(((inTok + OUT_TOKENS) * calls) / 100) / 10}k tokens`;
+  return fmtUsd(usdOf(price, inTok * calls, OUT_TOKENS * calls));
+}
+function renderCosts() {
+  if (!settings) return;
+  const on = settings.provider !== 'none' && !setupGap(settings);
+  $('#aiCost').textContent = on ? estimate(1) : '';
+  $('#councilCost').textContent = on ? estimate(5.5) : '';
+  $('#councilBtn').classList.toggle('hidden', !on);
+}
+const spentLine = (r) => (r.usd != null ? (r.usd ? `This cost about ${fmtUsd(r.usd).replace('~', '')}.` : 'Free, on this computer.') : `Used about ${Math.round(((r.inTok || 0) + (r.outTok || 0)) / 100) / 10}k tokens.`);
+
 function aiHint() {
-  const m = settings.mode;
-  const btn = $('#aiBtn');
-  const label = { rules: 'AI review + rewrite', claude: 'Review + rewrite with Claude', ollama: 'Review + rewrite locally', hybrid: 'Local draft + Claude polish' }[m];
-  btn.textContent = label;
-  $('#aiHint').innerHTML = m === 'rules'
-    ? 'AI is off. Turn on Claude, a local model, or Hybrid in <a href="#" data-goto="settings">Settings</a> to get rewrites.'
-    : m === 'claude' && !settings.claudeKey ? 'Add your Claude API key in <a href="#" data-goto="settings">Settings</a>.'
-      : (m === 'ollama' || m === 'hybrid') && !settings.ollamaModel ? 'Pick your Ollama model in <a href="#" data-goto="settings">Settings</a>.'
-        : m === 'hybrid' && !settings.claudeKey ? 'Add your Claude API key in <a href="#" data-goto="settings">Settings</a> for the polish step.' : '';
+  const p = settings.provider;
+  const gap = setupGap(settings);
+  $('#aiBtnLabel').textContent = p === 'none' ? 'Pick an AI to grade' : rewrites >= 2 && aiFor($('#body').value)?.score >= READY_AT ? 'Grade again' : 'Grade my message';
+  $('#copyPromptBtn').classList.toggle('primary', p === 'none');
+  $('#copyPromptBtn').classList.toggle('secondary', p !== 'none');
+  $('#aiHint').innerHTML = p === 'none'
+    ? 'No AI picked. Copy prompt gives you the full grading rules to paste into ChatGPT, Claude, or Gemini. Or pick an AI in <a href="#" data-goto="settings" data-pane="ai">Settings</a>.'
+    : gap ? `${esc(gap.replace(' in Settings.', ''))} in <a href="#" data-goto="settings" data-pane="ai">Settings</a>.` : '';
+  const chip = $('#aiChip');
+  if (chip) chip.textContent = p === 'none' ? 'No AI' : `${PROVIDERS[p].short}${modelOf(settings) && p !== 'claude' ? ' · ' + modelOf(settings).slice(0, 18) : p === 'claude' ? ' · ' + (CLAUDE_MODELS.find(([v]) => v === modelOf(settings))?.[1].split(' (')[0] || 'Claude') : ''}`;
+  renderCosts();
 }
 document.addEventListener('click', (e) => {
   const a = e.target.closest('[data-goto]');
-  if (a) { e.preventDefault(); showTab(a.dataset.goto); }
+  if (a) { e.preventDefault(); showTab(a.dataset.goto); if (a.dataset.pane) openSettingsPane(a.dataset.pane); }
 });
 
+// Claims you marked wrong for this person never come back.
+let wrongClaims = {};
+const personNow = () => { const c = ctxNow(); return c.name ? personKey(c.name, c.company) : ''; };
 function aiInput() {
   const c = ctxNow();
-  const factLines = checkedFacts().map((f) => `- ${f.fact}`).join('\n');
   return {
     channel, subject: $('#subject').value, body: $('#body').value,
-    ctx: { ...c, notes: [c.notes, factLines && 'Verified facts:\n' + factLines].filter(Boolean).join('\n') }, report: lastReport,
-    noteLimit: settings.noteLimit, about: settings.about, goal, previous: parentEntry(),
+    ctx: { name: c.name, company: c.company, role: c.role, notes: c.notes, facts: checkedFacts() }, report: lastReport,
+    noteLimit: settings.noteLimit, about: settings.about, goal, previous: parentEntry(), learn: $('#learn').value.trim(),
+    banned: settings.ownBanned || [], offLimits: settings.offLimits || [], voice: settings.voice || '',
+    wrong: wrongClaims[personNow()] || [],
     findings: settings.useInsights ? topFindings(insights) : [],
   };
 }
 const parentEntry = () => (followParent ? log.find((e) => e.id === followParent) || null : null);
 
-$('#aiBtn').addEventListener('click', async () => {
-  if (settings.mode === 'rules') { showTab('settings'); toast('Pick an AI engine first'); return; }
-  const perm = requestOrigins(originsForMode(settings.mode));
+async function runGrade(kind) {
+  if (settings.provider === 'none') { showTab('settings'); openSettingsPane('ai'); toast('Pick an AI first, or use Copy prompt'); return; }
+  const perm = requestOrigins(originsFor());
   if (!$('#body').value.trim()) { toast('Write or paste a message first'); return; }
   regrade();
   await perm;
   const out = $('#aiOut');
-  out.classList.remove('hidden');
+  out.classList.remove('hidden'); out.className = 'card ai';
   out.innerHTML = `<div class="row gap"><span class="spinner"></span><span id="aiStage">Starting...</span></div>`;
-  $('#aiBtn').disabled = true;
+  $('#aiBtn').disabled = true; $('#councilBtn').disabled = true;
+  const body = $('#body').value;
   try {
-    const r = await review(settings, aiInput(), settings.mode, (s) => { const st = $('#aiStage'); if (st) st.textContent = s; });
+    const stage = (t) => { const st = $('#aiStage'); if (st) st.textContent = t; };
+    const r = kind === 'council' ? await council(settings, aiInput(), stage) : await review(settings, aiInput(), stage);
+    r.graded = body;
     lastAI = r;
-    set('lastAI', { r, body: $('#body').value });
-    renderAI(r);
+    set('lastAI', { r, body });
+    regrade(); renderAI(r);
   } catch (e) {
     out.innerHTML = `<div class="warn">${esc(e.message)}</div>`;
-  } finally { $('#aiBtn').disabled = false; }
+  } finally { $('#aiBtn').disabled = false; $('#councilBtn').disabled = false; aiHint(); }
+}
+$('#aiBtn').addEventListener('click', () => runGrade('one'));
+$('#councilBtn').addEventListener('click', () => runGrade('council'));
+$('#copyPromptBtn').addEventListener('click', () => {
+  if (!$('#body').value.trim()) { toast('Write or paste a message first'); return; }
+  regrade();
+  copy(copyPrompt(aiInput()));
+  toast('Copied. Paste it into ChatGPT, Claude, or Gemini.', 3500);
 });
+
+// Wrap each claim in the rewrite so you can tap it and see where it came from.
+function markClaims(text, claims) {
+  const spans = [];
+  claims.forEach((c, i) => {
+    const at = text.indexOf(c.text);
+    if (at >= 0 && !spans.some((s) => at < s.end && at + c.text.length > s.start)) spans.push({ start: at, end: at + c.text.length, i });
+  });
+  spans.sort((a, b) => a.start - b.start);
+  let html = '', pos = 0;
+  for (const s of spans) {
+    html += esc(text.slice(pos, s.start)) + `<button type="button" class="claim${claims[s.i].source ? '' : ' nosrc'}" data-claim="${s.i}">${esc(text.slice(s.start, s.end))}</button>`;
+    pos = s.end;
+  }
+  return html + esc(text.slice(pos));
+}
 
 function renderAI(r) {
   const out = $('#aiOut');
   out.classList.remove('hidden');
-  const over = channel === 'linkedin_note' && r.rewrite_body.length > settings.noteLimit;
-  const newScore = analyze(r.rewrite_body, { subject: r.rewrite_subject, channel, goal, ctx: ctxNow(), noteLimit: settings.noteLimit });
   out.className = 'card ai';
+  const over = channel === 'linkedin_note' && r.rewrite_body.length > settings.noteLimit;
+  const leaks = findBanned(r.rewrite_body, settings.ownBanned);
+  const same = r.rewrite_body.trim() === (r.graded || '').trim();
+  const ready = r.score >= READY_AT && !r.must_fails.length;
   out.innerHTML = `
-    <div class="meta"><span>AI score <span class="score">${r.score}</span>/100</span><span class="muted small">${esc(r.engine || '')}</span></div>
-    <p>${esc(r.summary)}</p>
-    ${r.fixes.length ? `<h4>Fixes</h4><ol>${r.fixes.map((f) => `<li><b>${esc(f.issue)}</b> ${esc(f.fix)}</li>`).join('')}</ol>` : ''}
-    <h4>Rewrite <span class="muted small">(rule score ${newScore.total}${channel === 'linkedin_note' ? ` · ${r.rewrite_body.length}/${settings.noteLimit} chars` : ''})</span></h4>
+    ${r.question ? `<div class="askq"><b>One question first</b><p>${esc(r.question)}</p><div class="row gap"><input id="qAnswer" class="grow" autocomplete="off" placeholder="Your answer, in your own words"><button id="qSend" class="secondary sm" type="button">Add and regrade</button></div></div>` : ''}
+    ${ready && rewrites >= 2 ? '<div class="sendit"><b>This is ready. Send it.</b> More rewrites won\'t change much now.</div>' : ''}
+    ${Date.now() - draftStarted > 10 * 60e3 && ready ? '<p class="muted small">You\'ve spent a while on this one. It\'s good. Send it and move on to the next.</p>' : ''}
+    ${same || !r.rewrite_body ? '' : `
+    <h4>Rewrite <span class="muted small">${channel === 'linkedin_note' ? `${r.rewrite_body.length}/${settings.noteLimit} chars` : `${r.rewrite_body.split(/\s+/).filter(Boolean).length} words`}</span></h4>
     ${over ? `<p class="warn">Over LinkedIn's ${settings.noteLimit} character limit. Trim before sending.</p>` : ''}
-    <div class="rewrite">${r.rewrite_subject && channel === 'email' ? `<div class="subj">Subject: ${esc(r.rewrite_subject)}</div>` : ''}${esc(r.rewrite_body)}</div>
-    ${/\[[^\]]{2,40}\]/.test(r.rewrite_body) ? '<p class="muted small">Fill in the [brackets] with real details before sending.</p>' : ''}
+    ${leaks.length ? `<p class="warn">The rewrite still has a banned phrase (${esc(leaks[0].found)}). Edit it out before sending.</p>` : ''}
+    <div class="rewrite">${r.rewrite_subject && channel === 'email' ? `<div class="subj">Subject: ${esc(r.rewrite_subject)}</div>` : ''}${markClaims(r.rewrite_body, r.claims || [])}</div>
+    ${r.claims && r.claims.length && rewrites === 0 ? '<p class="muted small hintline">Underlined parts are facts. Tap one to see where it came from.</p>' : ''}
+    <div id="claimPop" class="claimpop hidden" role="dialog" aria-label="Where this came from"></div>
     <div class="row gap wrap" style="margin-top:8px">
-      <button class="primary sm" id="useRw" type="button">Use this version</button>
+      <button class="primary sm" id="useRw" type="button">Replace my draft</button>
       <button class="secondary sm" id="copyRw" type="button">Copy</button>
       ${canTouchPage ? '<button class="secondary sm" id="insertRw" type="button">Insert into page</button>' : ''}
-    </div>
-    ${r.draft ? `<details style="margin-top:8px"><summary class="small">Local draft (before Claude) · score ${r.draft.score}</summary><div class="rewrite">${esc(r.draft.rewrite_body)}</div></details>` : ''}`;
-  $('#useRw').onclick = () => {
+    </div>`}
+    <p class="muted small costline">${esc(spentLine(r))} <span class="eng">${esc(r.engine || '')}</span></p>`;
+  const use = $('#useRw');
+  if (use) use.onclick = () => {
     if (channel === 'email' && r.rewrite_subject) $('#subject').value = r.rewrite_subject;
-    $('#body').value = r.rewrite_body; regrade(); saveDraft(); toast('Swapped in the rewrite');
+    $('#body').value = r.rewrite_body;
+    rewrites++;
+    lastAI = null; // a rewrite hasn't been graded yet, so no score until you grade it
+    regrade(); saveDraft(); aiHint();
+    toast(rewrites >= 2 ? 'Swapped in. This is your second rewrite, so it\'s probably ready. Send it.' : 'Swapped in. Grade it again if you edit it.');
   };
-  $('#copyRw').onclick = () => copy((channel === 'email' && r.rewrite_subject ? `Subject: ${r.rewrite_subject}\n\n` : '') + r.rewrite_body);
+  const cp = $('#copyRw'); if (cp) cp.onclick = () => copy((channel === 'email' && r.rewrite_subject ? `Subject: ${r.rewrite_subject}\n\n` : '') + r.rewrite_body);
   const ins = $('#insertRw');
   if (ins) ins.onclick = async () => {
     try {
@@ -367,6 +479,27 @@ function renderAI(r) {
       toast(x && x.ok ? 'Inserted into ' + x.where : (x && x.reason) || 'Could not insert. Copy it instead.');
     } catch { toast("Can't edit this page. Copy it instead."); }
   };
+  const qs = $('#qSend');
+  if (qs) qs.onclick = () => {
+    const a = $('#qAnswer').value.trim(); if (!a) return;
+    $('#rNotes').value = [$('#rNotes').value.trim(), a].filter(Boolean).join('\n');
+    saveDraft(); runGrade('one');
+  };
+  out.querySelectorAll('[data-claim]').forEach((b) => b.addEventListener('click', () => {
+    const c = r.claims[+b.dataset.claim];
+    const pop = $('#claimPop');
+    pop.classList.remove('hidden');
+    pop.innerHTML = `<b>From ${esc(c.source || 'nowhere')}</b>${c.quote ? `<q>${esc(c.quote)}</q>` : '<p class="warn small">No source found. Check this before sending.</p>'}
+      <div class="row gap"><button class="secondary sm" type="button" id="claimWrong">That's wrong</button><button class="ghost sm" type="button" id="claimClose">Close</button></div>`;
+    $('#claimClose').onclick = () => pop.classList.add('hidden');
+    $('#claimWrong').onclick = async () => {
+      const k = personNow() || '_';
+      wrongClaims[k] = [...new Set([...(wrongClaims[k] || []), c.text])].slice(-50);
+      await set('wrongClaims', wrongClaims);
+      b.classList.add('wrong'); pop.classList.add('hidden');
+      toast('Got it. Coldbrew won\'t use that again for this person. Edit it out of the rewrite.');
+    };
+  }));
 }
 
 $('#logBtn').addEventListener('click', async () => {
@@ -403,13 +536,15 @@ $('#logBtn').addEventListener('click', async () => {
     toast(`Follow-up #${parent.followUps} logged for ${parent.name || 'them'}.`);
     return;
   }
+  const ai = aiFor(body);
+  rewrites = 0; draftStarted = Date.now(); $('#learn').value = '';
   const dup = ctx.name && log.find((e) => e.name && e.name.toLowerCase() === ctx.name.toLowerCase() && (e.company || '').toLowerCase() === ctx.company.toLowerCase());
   const now = new Date().toISOString();
   log.unshift({
     id: uid(), createdAt: now, sentAt: now, channel, subject: channel === 'linkedin_note' ? '' : $('#subject').value.trim(), body,
     name: ctx.name, company: ctx.company, role: ctx.role, notes: [ctx.notes, ...ctx.facts].filter(Boolean).join(' | '), variant: $('#rVariant').value.trim(), factsUsed: ctx.facts.length,
-    score: r.total, grade: r.grade, features: r.features, featuresVersion: 1, status: 'sent', goal,
-    aiScore: lastAI && lastAI.rewrite_body === body ? lastAI.score : null,
+    score: ai ? ai.score : r.total, grade: ai ? letter(ai.score) : r.grade, ruleScore: r.total, features: r.features, featuresVersion: 1, status: 'sent', goal,
+    aiScore: ai ? ai.score : null, learn: ctx.learn || undefined,
   });
   await saveLog(log);
   refreshInsights();
@@ -451,6 +586,7 @@ function renderToday() {
     </div>`).join('') + (items.length > shown.length ? `<button class="ghost sm" type="button" id="todoMore">Show all ${items.length}</button>` : '')
     : `<div class="empty">Nothing due today. Write someone new on the <a href="#" data-goto="grade">Write</a> tab, or let it steep.</div>`;
   const m = $('#todoMore'); if (m) m.onclick = () => { todoAll = true; renderToday(); };
+  $('#nudgeBox').innerHTML = backupNudge();
   renderNew();
 }
 function renderNew() {
@@ -777,17 +913,19 @@ function rowToEntry(o, defaultChannel) {
 }
 $('#importLog').addEventListener('change', async (e) => {
   const file = e.target.files[0]; if (!file) return;
+  e.target.value = '';
+  await importLogFile(file);
+});
+async function importLogFile(file) {
   // Picked a LinkedIn export with this button? Send it to the LinkedIn importer instead.
   const isZip = /\.zip$/i.test(file.name) || /zip/.test(file.type);
   const text = isZip ? '' : await file.text();
-  if (isZip || /^\W*conversation id,|,direction,|^\W*first name,last name,url/im.test(text.slice(0, 2000))) {
-    e.target.value = '';
+  if (isZip || /^\W*conversation id,|,direction,|^\W*first name,last name,url|^\W*from,to,sent at|invitationtype/im.test(text.slice(0, 2000))) {
     await loadLinkedInFiles([file]);
     return;
   }
   const objs = parseCSVObjects(text);
   const entries = objs.map((o) => rowToEntry(o, 'email')).filter(Boolean);
-  e.target.value = '';
   if (!entries.length) { toast('No rows with a body/message column found'); return; }
   const fresh = dedupeAgainst(log, entries);
   if (!fresh.length) { toast(`All ${entries.length} rows are already in your log`); return; }
@@ -795,7 +933,7 @@ $('#importLog').addEventListener('change', async (e) => {
   log = [...fresh, ...log].sort((a, b) => (b.sentAt || '').localeCompare(a.sentAt || ''));
   await saveLog(log); refreshInsights(); renderLog();
   toast(`Imported ${fresh.length} sends${fresh.length < entries.length ? ` (skipped ${entries.length - fresh.length} already in your log)` : ''}`);
-});
+}
 
 /* ---------------- Undo the last import ---------------- */
 // Every import saves what the log and Network looked like right before it, so one click puts it back.
@@ -1030,12 +1168,11 @@ function gradeBatch(rows) {
 
 function updateBatchButtons() {
   const has = batch.length > 0;
-  $('#batchLocal').disabled = !has || !settings.ollamaModel;
-  $('#batchClaude').disabled = !has || !settings.claudeKey;
+  const gap = setupGap(settings);
+  $('#batchAI').disabled = !has || !!gap;
   $('#batchExport').disabled = !has;
   $('#batchToLog').disabled = !has;
-  $('#batchLocal').title = settings.ollamaModel ? '' : 'Set up Ollama in Settings';
-  $('#batchClaude').title = settings.claudeKey ? '' : 'Add a Claude key in Settings';
+  $('#batchAI').title = gap ? gap : 'Grades the checked rows, or all of them if none are checked';
 }
 
 function renderBatch() {
@@ -1044,17 +1181,16 @@ function renderBatch() {
   const dist = ['A', 'B', 'C', 'D', 'F'].map((g) => `${g}: ${batch.filter((b) => b.report.grade === g).length}`).join(' · ');
   if (!$('#batchStatus').dataset.busy) $('#batchStatus').textContent = `${batch.length} messages · average score ${avg} · ${dist}`;
   $('#batchTable').innerHTML = `<div class="batch-wrap"><table>
-    <tr><th><input type="checkbox" id="chkAll" aria-label="Check all" ${batch.every((b) => b.checked) ? "checked" : ""}></th><th>#</th><th class="num">Rules</th><th class="num">Local</th><th class="num">Claude</th><th>Message</th><th>Top fix</th></tr>
+    <tr><th><input type="checkbox" id="chkAll" aria-label="Check all" ${batch.every((b) => b.checked) ? "checked" : ""}></th><th>#</th><th class="num">Quick</th><th class="num">AI</th><th>Message</th><th>Top fix</th></tr>
     ${batch.map((b) => `<tr data-i="${b.i}">
       <td><input type="checkbox" data-chk ${b.checked ? 'checked' : ''} aria-label="Select row ${b.i + 1}"></td>
       <td class="muted">${b.i + 1}</td>
       <td class="num"><b class="${gradeColor(b.report.grade)}">${b.report.total}</b></td>
-      <td class="num">${b.local ? (b.local.error ? '<span class="warn" title="' + esc(b.local.error) + '">!</span>' : b.local.score) : '<span class="muted">-</span>'}</td>
       <td class="num">${b.claude ? (b.claude.error ? '<span class="warn" title="' + esc(b.claude.error) + '">!</span>' : b.claude.score) : '<span class="muted">-</span>'}</td>
       <td class="msg">${b.name ? `<b>${esc(b.name)}</b>${b.company ? ' · ' + esc(b.company) : ''}<br>` : ''}<span class="clip">${esc(b.body)}</span>
-        ${b.local?.rewrite_body || b.claude?.rewrite_body ? `<a href="#" data-view>View rewrite</a>` : ''}</td>
+        ${b.claude?.rewrite_body ? `<a href="#" data-view>View rewrite</a>` : ''}</td>
       <td class="small">${esc(b.report.fixes[0]?.text || 'Looks good')}</td></tr>
-      <tr class="hidden" data-detail="${b.i}"><td colspan="7">${b.claude?.rewrite_body ? `<b>Claude</b><div class="rewrite">${esc(b.claude.rewrite_body)}</div>` : ''}${b.local?.rewrite_body ? `<b>Local</b><div class="rewrite">${esc(b.local.rewrite_body)}</div>` : ''}</td></tr>`).join('')}
+      <tr class="hidden" data-detail="${b.i}"><td colspan="6">${b.claude?.rewrite_body ? `<div class="rewrite">${esc(b.claude.rewrite_body)}</div>` : ''}</td></tr>`).join('')}
   </table></div>`;
   $('#chkAll').onchange = (e) => { batch.forEach((b) => (b.checked = e.target.checked)); renderBatch(); };
 }
@@ -1109,28 +1245,15 @@ async function runBatch(rows, worker, concurrency, label) {
 }
 const batchInput = (b) => ({ channel: b.channel, subject: b.subject, body: b.body, ctx: { name: b.name, company: b.company, role: b.role, notes: b.notes }, report: b.report, noteLimit: settings.noteLimit, about: settings.about, findings: settings.useInsights ? topFindings(insights) : [] });
 
-$('#batchLocal').addEventListener('click', async () => {
-  await requestOrigins([ollamaOrigin(settings.ollamaUrl)]);
-  await runBatch(batch, async (b) => {
-    try { b.local = await reviewWithOllama(settings, batchInput(b)); }
-    catch (e) { b.local = { error: e.message }; if (/reach|403|blocked/.test(e.message)) { stopBatch = true; toast(e.message, 6000); } }
-  }, 1, 'Local review');
-  // Pre-check the weakest messages so Claude polishes the ones that need it most.
-  if (!batch.some((b) => b.checked)) {
-    [...batch].sort((a, b) => (a.local?.score ?? a.report.total) - (b.local?.score ?? b.report.total)).slice(0, Math.min(10, batch.length)).forEach((b) => (b.checked = true));
-    renderBatch();
-    toast('Checked the 10 weakest. Hit "Refine checked with Claude" to polish them.', 4000);
-  }
-});
-$('#batchClaude').addEventListener('click', async () => {
-  const perm = requestOrigins(['https://api.anthropic.com/*']);
-  const rows = batch.filter((b) => b.checked);
-  if (!rows.length) { toast('Check the rows you want Claude to refine'); return; }
+$('#batchAI').addEventListener('click', async () => {
+  const perm = requestOrigins(originsFor());
+  const picked = batch.filter((b) => b.checked);
+  const rows = picked.length ? picked : batch;
   await perm;
   await runBatch(rows, async (b) => {
-    try { b.claude = await reviewWithClaude(settings, batchInput(b), b.local && !b.local.error ? b.local : undefined); }
-    catch (e) { b.claude = { error: e.message }; if (/key|rate limit|spending cap/i.test(e.message)) { stopBatch = true; toast(e.message, 6000); } }
-  }, 2, 'Claude refine');
+    try { b.claude = await review(settings, { ...batchInput(b), banned: settings.ownBanned || [], offLimits: settings.offLimits || [] }); }
+    catch (e) { b.claude = { error: e.message }; if (/key|reach|blocked|too many|spending cap/i.test(e.message)) { stopBatch = true; toast(e.message, 6000); } }
+  }, settings.provider === 'local' ? 1 : 2, 'AI grading');
 });
 $('#batchStop').addEventListener('click', () => { stopBatch = true; });
 
@@ -1138,8 +1261,7 @@ $('#batchExport').addEventListener('click', () => {
   const rows = batch.map((b) => ({
     ...b.raw, channel: b.channel, name: b.name, company: b.company, subject: b.subject, body: b.body,
     rule_score: b.report.total, grade: b.report.grade, top_fix: b.report.fixes[0]?.text || '',
-    local_score: b.local?.score ?? '', local_rewrite: b.local?.rewrite_body ?? '',
-    claude_score: b.claude?.score ?? '', claude_rewrite_subject: b.claude?.rewrite_subject ?? '', claude_rewrite: b.claude?.rewrite_body ?? '',
+    ai_score: b.claude?.score ?? '', ai_rewrite_subject: b.claude?.rewrite_subject ?? '', ai_rewrite: b.claude?.rewrite_body ?? '',
   }));
   const headers = [...new Set(rows.flatMap((r) => Object.keys(r)))];
   download(`batch-grades-${new Date().toISOString().slice(0, 10)}.csv`, toCSV(rows, headers));
@@ -1162,25 +1284,23 @@ function renderSpend() {
   $('#spendBar').style.width = cap ? Math.min(100, (spend.usd / cap) * 100) + '%' : '0%';
   $('#spendBar').style.background = cap && spend.usd >= cap * 0.9 ? 'var(--bad)' : 'var(--accent)';
 }
-// Each call reserves its estimated cost before it starts, so parallel batch
-// calls can't sail past the cap. The reservation is swapped for the real cost after.
-const EST_PER_CALL = { 'claude-sonnet-5-5': 0.012, 'claude-opus-5-5': 0.024, 'claude-haiku-5-5': 0.0008 };
+// Each call reserves its estimated cost before it starts, so parallel calls
+// can't sail past the cap. The reservation is swapped for the real cost after.
 let reserved = 0;
 setSpendHooks({
-  check: async (model) => {
+  check: async (provider, estUsd) => {
     if (!reserved) spend = await get('spend', spend); // pick up spend from other open windows
     const cap = Number(settings.claudeBudget) || 0;
-    const est = EST_PER_CALL[model] ?? 0.024;
+    const est = estUsd ?? 0.02;
     if (cap && spend.usd + reserved + est > cap) {
-      throw new AIError(`You've hit your $${cap} Claude spending cap ($${spend.usd.toFixed(2)} spent). Raise it in Settings or switch to Local.`);
+      throw new AIError(`You've hit your $${cap} spending cap ($${spend.usd.toFixed(2)} spent). Raise it in Settings › AI, or switch to an AI on this computer.`);
     }
     reserved += est;
     return est;
   },
   record: async (usd, est = 0) => {
     reserved = Math.max(0, reserved - est);
-    if (!usd) return;
-    spend = { usd: spend.usd + usd, calls: spend.calls + 1 };
+    spend = { usd: spend.usd + (usd || 0), calls: spend.calls + 1 };
     renderSpend();
     await set('spend', spend);
   },
@@ -1193,12 +1313,72 @@ $('#resetSpend').addEventListener('click', async () => {
 });
 
 /* ---------------- Settings ---------------- */
-function openSettingsPane(name) { /* filled in by the Settings tabs below */ }
-$('#claudeModel').innerHTML = CLAUDE_MODELS.map(([v, l]) => `<option value="${v}">${l}</option>`).join('');
+// Six panes and a search box that filters every setting by keyword.
+function openSettingsPane(name) {
+  $('#setSearch').value = ''; filterSettings();
+  $$('.stabs button').forEach((b) => b.classList.toggle('on', b.dataset.pane === name));
+  $$('#tab-settings .pane').forEach((p) => p.classList.toggle('on', p.dataset.pane === name));
+  if (name === 'data') { renderInsights(); renderBackupLine(); }
+  set('setPane', name);
+}
+$$('.stabs button').forEach((b) => b.addEventListener('click', () => openSettingsPane(b.dataset.pane)));
+function filterSettings() {
+  const q = $('#setSearch').value.trim().toLowerCase();
+  $('#tab-settings').classList.toggle('searching', !!q);
+  let hits = 0;
+  $$('#tab-settings .sitem').forEach((it) => {
+    const hay = (it.dataset.k + ' ' + it.textContent).toLowerCase();
+    const hit = !q || q.split(/\s+/).every((w) => hay.includes(w));
+    it.classList.toggle('miss', !hit);
+    if (q && hit) hits++;
+  });
+  $$('#tab-settings .pane').forEach((p) => p.classList.toggle('hit', !!q && !!p.querySelector('.sitem:not(.miss)')));
+  $('#setNoHits').classList.toggle('hidden', !q || !!hits);
+}
+$('#setSearch').addEventListener('input', debounce(filterSettings, 80));
 
+const lines = (v) => String(v || '').split('\n').map((x) => x.trim()).filter(Boolean);
+$('#localApp').innerHTML = LOCAL_APPS.map(([v, l]) => `<option value="${v}">${l}</option>`).join('') + '<option value="other">Something else</option>';
+$('#bannedTable').innerHTML = '<tr><th>Never write</th><th></th><th>Instead</th></tr>' + BANNED.map((b) => `<tr><td class="from">${esc(b.label)}</td><td>→</td><td class="to">${esc(b.instead)}</td></tr>`).join('');
+
+function fillProvider() {
+  const p = settings.provider;
+  $$('input[name="provider"]').forEach((r) => (r.checked = r.value === p));
+  $('#provSet').classList.toggle('hidden', p === 'none');
+  $('#spendSet').classList.toggle('hidden', p === 'none' || p === 'local');
+  if (p === 'none') return;
+  const P = PROVIDERS[p];
+  $('#provLegend').textContent = P.label;
+  $('#keyRow').classList.toggle('hidden', p === 'local');
+  $('#localRow').classList.toggle('hidden', p !== 'local');
+  $('#effortWrap').classList.toggle('hidden', p !== 'claude');
+  $('#priceRow').classList.toggle('hidden', p !== 'openai' && p !== 'gemini');
+  if (p !== 'local') {
+    $('#provKey').value = keyOf(settings) || '';
+    $('#provKey').placeholder = P.keyHint;
+    $('#keyLink').href = P.keyUrl;
+  } else {
+    $('#localUrl').value = settings.localUrl || LOCAL_APPS[0][2];
+    const app = LOCAL_APPS.find(([, , u]) => u === $('#localUrl').value);
+    $('#localApp').value = app ? app[0] : 'other';
+  }
+  if (p === 'openai' || p === 'gemini') {
+    $('#priceIn').value = settings[p + 'PriceIn'] ?? '';
+    $('#priceOut').value = settings[p + 'PriceOut'] ?? '';
+    $('#priceLink').href = P.priceUrl;
+  }
+  $('#provModel').value = modelOf(settings);
+  $('#provModel').placeholder = p === 'claude' ? 'claude-sonnet-5-5' : 'Click Load models';
+  if (p === 'claude') $('#provModels').innerHTML = CLAUDE_MODELS.map(([v, l]) => `<option value="${v}">${esc(l)}</option>`).join('');
+  else $('#provModels').innerHTML = '';
+  $('#provStatus').textContent = '';
+}
 function fillSettings() {
-  $$('input[name="mode"]').forEach((r) => (r.checked = r.value === settings.mode));
-  ['claudeKey', 'claudeModel', 'claudeEffort', 'ollamaUrl', 'ollamaModel', 'about'].forEach((k) => ($('#' + k).value = settings[k] ?? ''));
+  fillProvider();
+  ['claudeEffort', 'about', 'voice'].forEach((k) => ($('#' + k).value = settings[k] ?? ''));
+  $('#stage').value = settings.stage || 'student';
+  $('#ownBanned').value = (settings.ownBanned || []).join('\n');
+  $('#offLimits').value = (settings.offLimits || []).join('\n');
   $('#noteLimit').value = String(settings.noteLimit);
   $('#waitDays').value = String(settings.waitDays);
   $('#useInsights').checked = !!settings.useInsights;
@@ -1207,29 +1387,61 @@ function fillSettings() {
   $('#savePhotos').checked = settings.savePhotos !== false;
   $('#showTab').checked = settings.showTab !== false;
   $('#watchSends').checked = settings.watchSends !== false;
+  $('#backupNudge').checked = settings.backupNudge !== false;
   $('#weeklyLimit').value = String(settings.weeklyLimit || DEFAULT_WEEKLY_LIMIT);
   $$('#styleChecks input').forEach((i) => (i.checked = (settings.styles || ['funny', 'work']).includes(i.value)));
   $('#claudeBudget').value = String(settings.claudeBudget ?? 5);
-  dimSets();
-}
-function dimSets() {
-  const m = settings.mode;
-  $('#claudeSet').classList.toggle('hidden', !(m === 'claude' || m === 'hybrid'));
-  $('#ollamaSet').classList.toggle('hidden', !(m === 'ollama' || m === 'hybrid'));
 }
 async function persist() {
   await saveSettings(settings);
-  dimSets(); aiHint(); updateBatchButtons(); regrade();
+  aiHint(); updateBatchButtons(); regrade();
 }
-$$('input[name="mode"]').forEach((r) => r.addEventListener('change', () => {
-  settings.mode = r.value;
-  requestOrigins(originsForMode(r.value));
-  persist();
+$$('input[name="provider"]').forEach((r) => r.addEventListener('change', () => {
+  settings.provider = r.value;
+  if (r.value !== 'none') requestOrigins(originsFor(r.value));
+  fillProvider(); persist();
 }));
-['claudeKey', 'claudeModel', 'claudeEffort', 'ollamaUrl', 'ollamaModel', 'about'].forEach((k) =>
+$('#provKey').addEventListener('input', debounce(() => { settings[settings.provider + 'Key'] = $('#provKey').value.trim(); persist(); }, 300));
+$('#provModel').addEventListener('input', debounce(() => { settings[settings.provider + 'Model'] = $('#provModel').value.trim(); persist(); }, 300));
+$('#priceIn').addEventListener('input', debounce(() => { settings[settings.provider + 'PriceIn'] = $('#priceIn').value === '' ? null : Math.max(0, +$('#priceIn').value); persist(); }, 300));
+$('#priceOut').addEventListener('input', debounce(() => { settings[settings.provider + 'PriceOut'] = $('#priceOut').value === '' ? null : Math.max(0, +$('#priceOut').value); persist(); }, 300));
+$('#localApp').addEventListener('change', () => {
+  const app = LOCAL_APPS.find(([v]) => v === $('#localApp').value);
+  if (app) { $('#localUrl').value = app[2]; settings.localUrl = app[2]; persist(); }
+});
+$('#localUrl').addEventListener('input', debounce(() => { settings.localUrl = $('#localUrl').value.trim(); persist(); }, 300));
+['claudeEffort', 'about', 'voice'].forEach((k) =>
   $('#' + k).addEventListener('input', debounce(() => { settings[k] = $('#' + k).value.trim(); persist(); }, 300)));
+$('#stage').addEventListener('change', () => { settings.stage = $('#stage').value; persist(); });
+$('#ownBanned').addEventListener('input', debounce(() => { settings.ownBanned = lines($('#ownBanned').value); persist(); }, 300));
+$('#offLimits').addEventListener('input', debounce(() => { settings.offLimits = lines($('#offLimits').value); persist(); }, 300));
 $('#noteLimit').addEventListener('change', () => { settings.noteLimit = +$('#noteLimit').value; persist(); });
 $('#waitDays').addEventListener('change', () => { settings.waitDays = +$('#waitDays').value; refreshInsights(); persist(); });
+$('#backupNudge').addEventListener('change', () => { settings.backupNudge = $('#backupNudge').checked; persist(); renderBackupLine(); });
+
+async function withProvider(btn, fn) {
+  const perm = requestOrigins(originsFor());
+  if (settings.provider !== 'local') settings[settings.provider + 'Key'] = $('#provKey').value.trim();
+  await persist(); await perm;
+  $('#provStatus').innerHTML = '<span class="spinner"></span>';
+  btn.disabled = true;
+  try { await fn(); } catch (e) { $('#provStatus').innerHTML = `<span class="warn">${esc(e.message)}</span>`; }
+  finally { btn.disabled = false; }
+}
+$('#loadModels').addEventListener('click', () => withProvider($('#loadModels'), async () => {
+  const models = await listModels(settings);
+  $('#provModels').innerHTML = models.map((m) => `<option value="${esc(m)}">`).join('');
+  if (!modelOf(settings) && models.length) {
+    const pick = settings.provider === 'local' ? models.find((m) => /qwen|llama|gemma|mistral/i.test(m) && !/embed/i.test(m)) || models[0] : '';
+    if (pick) { settings[settings.provider + 'Model'] = pick; $('#provModel').value = pick; await persist(); }
+  }
+  $('#provStatus').innerHTML = `<span style="color:var(--good)">${models.length} models. Click the Model box to pick one.</span>`;
+}));
+$('#testProv').addEventListener('click', () => withProvider($('#testProv'), async () => {
+  const m = await testProvider(settings);
+  $('#provStatus').innerHTML = `<span style="color:var(--good)">Works (${esc(m)})</span>`;
+}));
+
 const isDark = () => settings.theme === 'espresso' || (settings.theme === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches);
 function applyTheme() {
   const t = settings.theme || 'espresso';
@@ -1271,54 +1483,111 @@ $$('#styleChecks input').forEach((i) => i.addEventListener('change', () => {
   persist();
 }));
 
-$('#testClaude').addEventListener('click', async () => {
-  const perm = requestOrigins(['https://api.anthropic.com/*']);
-  settings.claudeKey = $('#claudeKey').value.trim(); settings.claudeModel = $('#claudeModel').value;
-  await persist(); await perm;
-  $('#claudeStatus').innerHTML = '<span class="spinner"></span>';
-  try { const m = await testClaude(settings); $('#claudeStatus').innerHTML = `<span style="color:var(--good)">Works (${esc(m)})</span>`; }
-  catch (e) { $('#claudeStatus').innerHTML = `<span class="warn">${esc(e.message)}</span>`; }
+/* ---------------- Backups ---------------- */
+const KEY_FIELDS = ['claudeKey', 'openaiKey', 'geminiKey'];
+const stripKeys = (o) => Object.fromEntries(Object.entries(o || {}).filter(([k]) => !KEY_FIELDS.includes(k)));
+const keysOnly = (o) => Object.fromEntries(KEY_FIELDS.map((k) => [k, o[k] || '']));
+// AI keys never go in a backup or export.
+const backupData = () => ({ version: 3, app: 'coldbrew', at: new Date().toISOString(), settings: stripKeys(settings), log, people, faces, watch, wrongClaims });
+async function markBackedUp() { settings.lastBackupAt = new Date().toISOString(); await saveSettings(settings); renderBackupLine(); renderToday(); }
+function renderBackupLine() {
+  const el = $('#lastBackup'); if (!el) return;
+  const t = settings.lastBackupAt;
+  el.innerHTML = t ? `Last backup: ${new Date(t).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })} (${daysAgo(t)} days ago)` : '<b>No backup yet.</b> Everything lives in this browser, so a backup is your only copy.';
+}
+// A quiet nudge on Today: at most once a month, only once you have 10+ people, and you can turn it off.
+function backupNudge() {
+  if (settings.backupNudge === false) return '';
+  const n = buildNetwork(log, people).length;
+  if (n < 10) return '';
+  const last = Math.max(Date.parse(settings.lastBackupAt || 0) || 0, Date.parse(settings.nudgedAt || 0) || 0);
+  if (Date.now() - last < 30 * 864e5) return '';
+  return `<div class="nudge">You have ${n} people in Coldbrew and ${settings.lastBackupAt ? `no backup since ${new Date(settings.lastBackupAt).toLocaleDateString()}` : 'no backup yet'}. <a href="#" id="nudgeBackup">Download one</a> · <a href="#" id="nudgeLater" class="muted">Not now</a></div>`;
+}
+document.addEventListener('click', async (e) => {
+  if (e.target.id === 'nudgeBackup') { e.preventDefault(); $('#backup').click(); }
+  if (e.target.id === 'nudgeLater') { e.preventDefault(); settings.nudgedAt = new Date().toISOString(); await saveSettings(settings); renderToday(); }
 });
-$('#testOllama').addEventListener('click', async () => {
-  const url = $('#ollamaUrl').value.trim() || 'http://localhost:11434';
-  const perm = requestOrigins([ollamaOrigin(url)]);
-  settings.ollamaUrl = url; await persist(); await perm;
-  $('#ollamaStatus').innerHTML = '<span class="spinner"></span>';
-  try {
-    const models = await listOllamaModels(url);
-    $('#ollamaModels').innerHTML = models.map((m) => `<option value="${esc(m)}">`).join('');
-    if (!settings.ollamaModel && models.length) {
-      settings.ollamaModel = models.find((m) => /qwen|llama|gemma|mistral/i.test(m) && !/embed/i.test(m)) || models[0];
-      $('#ollamaModel').value = settings.ollamaModel; await persist();
-    }
-    $('#ollamaStatus').innerHTML = `<span style="color:var(--good)">Connected · ${models.length} models</span>`;
-  } catch (e) { $('#ollamaStatus').innerHTML = `<span class="warn">${esc(e.message)}</span>`; }
+$('#backup').addEventListener('click', () => {
+  download(`coldbrew-backup-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify(backupData(), null, 2), 'application/json');
+  markBackedUp();
 });
 
-$('#backup').addEventListener('click', () => {
-  const { claudeKey, ...safe } = settings;
-  download(`coldbrew-backup-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify({ version: 2, settings: safe, log, people, faces, watch }, null, 2), 'application/json');
+// Password-protected backup: AES-GCM with a key made from your password (PBKDF2, 310,000 rounds).
+const b64 = (u8) => btoa(String.fromCharCode(...u8));
+const unb64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
+async function passKey(pass, salt) {
+  const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(pass), 'PBKDF2', false, ['deriveKey']);
+  return crypto.subtle.deriveKey({ name: 'PBKDF2', salt, iterations: 310000, hash: 'SHA-256' }, base, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+}
+async function lock(obj, pass) {
+  const salt = crypto.getRandomValues(new Uint8Array(16)), iv = crypto.getRandomValues(new Uint8Array(12));
+  const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, await passKey(pass, salt), new TextEncoder().encode(JSON.stringify(obj))));
+  return { coldbrewLocked: 1, salt: b64(salt), iv: b64(iv), data: b64(ct) };
+}
+async function unlock(box, pass) {
+  const pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: unb64(box.iv) }, await passKey(pass, unb64(box.salt)), unb64(box.data));
+  return JSON.parse(new TextDecoder().decode(pt));
+}
+$('#moveOut').addEventListener('click', async () => {
+  const pass = $('#movePass').value;
+  if (pass.length < 8) { toast('Use a password of at least 8 characters'); return; }
+  const box = await lock(backupData(), pass);
+  download(`coldbrew-locked-${new Date().toISOString().slice(0, 10)}.coldbrew`, JSON.stringify(box), 'application/json');
+  $('#movePass').value = '';
+  markBackedUp(); toast('Locked backup downloaded. Open Restore backup on the other computer.');
 });
+
+async function restoreText(text) {
+  let data = JSON.parse(text);
+  if (data.coldbrewLocked) {
+    const pass = $('#movePass').value;
+    if (!pass) {
+      showTab('settings'); openSettingsPane('data'); $('#movePass').closest('details').open = true; $('#movePass').focus();
+      toast('This backup is locked. Type its password in the box, then restore it again.', 5000); return;
+    }
+    try { data = await unlock(data, pass); $('#movePass').value = ''; } catch { toast('Wrong password, or the file is damaged'); return; }
+  }
+  if (!Array.isArray(data.log)) throw new Error();
+  const ids = new Set(log.map((x) => x.id));
+  log = [...data.log.filter((x) => !ids.has(x.id)), ...log].sort((a, b) => (b.sentAt || '').localeCompare(a.sentAt || ''));
+  if (data.settings) settings = { ...settings, ...stripKeys(data.settings), ...keysOnly(settings) };
+  if (data.people) { people = { ...data.people, ...people }; await set('people', people); }
+  if (data.watch && data.watch.invites) { watch = { ...watch, invites: { ...data.watch.invites, ...watch.invites }, meta: { ...data.watch.meta, ...watch.meta } }; await set('watch', watch); renderWeek(); }
+  if (data.faces) { faces = { people: { ...data.faces.people, ...faces.people }, logos: { ...data.faces.logos, ...faces.logos } }; await set('faces', faces); }
+  if (data.wrongClaims) { wrongClaims = { ...data.wrongClaims, ...wrongClaims }; await set('wrongClaims', wrongClaims); }
+  await saveLog(log); await persist(); fillSettings(); refreshInsights();
+  toast(`Restored ${data.log.length} sends`);
+}
 $('#restore').addEventListener('change', async (e) => {
   const file = e.target.files[0]; if (!file) return;
   e.target.value = '';
+  try { await restoreText(await file.text()); } catch { toast("That file isn't a valid backup"); }
+});
+
+// Drop a backup, a CSV, or a LinkedIn export anywhere on the page.
+let dragDepth = 0;
+const hasFiles = (e) => [...(e.dataTransfer?.types || [])].includes('Files');
+document.addEventListener('dragenter', (e) => { if (!hasFiles(e)) return; e.preventDefault(); dragDepth++; document.body.classList.add('dropping'); });
+document.addEventListener('dragover', (e) => { if (hasFiles(e)) e.preventDefault(); });
+document.addEventListener('dragleave', () => { dragDepth = Math.max(0, dragDepth - 1); if (!dragDepth) document.body.classList.remove('dropping'); });
+document.addEventListener('drop', async (e) => {
+  if (!hasFiles(e)) return;
+  e.preventDefault(); dragDepth = 0; document.body.classList.remove('dropping');
+  const files = [...e.dataTransfer.files];
+  if (!files.length) return;
   try {
-    const data = JSON.parse(await file.text());
-    if (!Array.isArray(data.log)) throw new Error();
-    const ids = new Set(log.map((x) => x.id));
-    log = [...data.log.filter((x) => !ids.has(x.id)), ...log].sort((a, b) => (b.sentAt || '').localeCompare(a.sentAt || ''));
-    if (data.settings) settings = { ...settings, ...data.settings, claudeKey: settings.claudeKey };
-    if (data.people) { people = { ...data.people, ...people }; await set('people', people); }
-    if (data.watch && data.watch.invites) { watch = { ...watch, invites: { ...data.watch.invites, ...watch.invites }, meta: { ...data.watch.meta, ...watch.meta } }; await set('watch', watch); renderWeek(); }
-    if (data.faces) { faces = { people: { ...data.faces.people, ...faces.people }, logos: { ...data.faces.logos, ...faces.logos } }; await set('faces', faces); }
-    await saveLog(log); await persist(); fillSettings(); refreshInsights();
-    toast(`Restored ${data.log.length} sends`);
-  } catch { toast("That file isn't a valid backup"); }
+    const f = files[0];
+    if (/\.(json|coldbrew)$/i.test(f.name)) { await restoreText(await f.text()); return; }
+    if (files.some((x) => /\.zip$/i.test(x.name)) || files.length > 1) { showTab('log'); await loadLinkedInFiles(files); return; }
+    if (/\.csv$/i.test(f.name)) { showTab('log'); await importLogFile(f); return; }
+    toast('Drop a Coldbrew backup, a CSV, or your LinkedIn export (.zip)');
+  } catch { toast("Couldn't read that file"); }
 });
 $('#loadDemo').addEventListener('click', async () => {
   if (log.some((e) => e.demo)) { toast('Demo data is already loaded'); return; }
   log = [...makeDemoLog(), ...log].sort((a, b) => (b.sentAt || '').localeCompare(a.sentAt || ''));
-  await saveLog(log); refreshInsights(); showTab('insights'); toast('Loaded 200 demo sends. Remove them from the Insights tab.');
+  await saveLog(log); refreshInsights(); showTab('settings'); openSettingsPane('data'); toast('Loaded 200 demo sends. Remove them here in Your numbers.');
 });
 let wipeArmed = false;
 $('#wipe').addEventListener('click', async () => {
@@ -1385,12 +1654,13 @@ $('#manualFact').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e
 $('#workSample').addEventListener('input', debounce(() => { regrade(); saveDraft(); }, 250));
 
 function needsAI() {
-  if (settings.mode === 'rules') { showTab('settings'); toast('Pick an AI engine in Settings first'); return true; }
+  const gap = setupGap(settings);
+  if (gap) { showTab('settings'); openSettingsPane('ai'); toast(settings.provider === 'none' ? 'Pick an AI in Settings first' : gap); return true; }
   return false;
 }
 $('#findFacts').addEventListener('click', async () => {
   if (needsAI()) return;
-  const perm = requestOrigins(originsForMode(settings.mode));
+  const perm = requestOrigins(originsFor());
   if (!research.sources.length) { toast('Grab or paste a source first'); return; }
   await perm;
   $('#findFacts').disabled = true;
@@ -1410,7 +1680,7 @@ $('#findFacts').addEventListener('click', async () => {
 let lastVersions = null;
 $('#writeVersionsBtn').addEventListener('click', async () => {
   if (needsAI()) return;
-  const perm = requestOrigins(originsForMode(settings.mode));
+  const perm = requestOrigins(originsFor());
   await perm;
   const out = $('#aiOut');
   out.classList.remove('hidden'); out.className = 'card ai';
@@ -1423,7 +1693,7 @@ $('#writeVersionsBtn').addEventListener('click', async () => {
     const r = await writeVersions(settings, {
       channel, ctx: c, facts: [...facts, ...noteFacts], work: c.work, styles: settings.styles || ['funny', 'work'],
       about: settings.about, noteLimit: settings.noteLimit, findings: settings.useInsights ? topFindings(insights) : [], current: $('#body').value,
-      goal, previous: parentEntry(),
+      goal, previous: parentEntry(), banned: settings.ownBanned || [], offLimits: settings.offLimits || [],
     });
     lastVersions = r;
     set('lastVersions', { r, channel });
@@ -1506,14 +1776,15 @@ async function autoResearch(pc, isNew) {
   if (research.sources.length > 5) research.sources.shift();
   $('#resStatus').textContent = isNew ? `Loaded ${pc.name || 'this profile'}.` : 'Added their activity page as a source.';
   toast(isNew ? `Loaded ${pc.name || 'profile'}` : 'Added this page to research');
-  if (settings.autoFacts && settings.mode !== 'rules') $('#findFacts').click();
+  if (settings.autoFacts && !setupGap(settings)) $('#findFacts').click();
 }
 
 /* ---------------- Boot ---------------- */
 $('#swapTable').innerHTML = '<tr><th>Swap this</th><th></th><th>For this</th></tr>' + SWAPS.map(([a, b]) => `<tr><td class="from">${esc(a)}</td><td>→</td><td class="to">${esc(b)}</td></tr>`).join('');
 try { $('#appVersion').textContent = 'v' + ext.runtime.getManifest().version; } catch {}
 (async function boot() {
-  settings = await getSettings();
+  settings = migrateSettings(await getSettings());
+  wrongClaims = await get('wrongClaims', {}) || {};
   log = await getLog();
   people = await get('people', {}) || {};
   faces = { people: {}, logos: {}, ...(await get('faces', null) || {}) };
@@ -1527,8 +1798,9 @@ try { $('#appVersion').textContent = 'v' + ext.runtime.getManifest().version; } 
   updateBatchButtons();
   const d = await get('draft', null);
   if (d) { fields.forEach((f) => ($('#' + f).value = d[f] || '')); if (d.body || d.rName) $('#recipientBox').open = !!(d.rName || d.rCompany); }
-  if (d) { goal = GOALS[d.goal] ? d.goal : 'cold'; $('#goal').value = goal; followParent = d.followParent || null; checkinKey = d.checkinKey || null; }
+  if (d) { goal = GOALS[d.goal] ? d.goal : 'cold'; followParent = d.followParent || null; checkinKey = d.checkinKey || null; }
   if (d && d.research) { research = { sources: [], facts: [], work: '', ...d.research }; $('#workSample').value = research.work || ''; }
+  const fp = followParent, ck = checkinKey; setGoal(goal); followParent = fp; checkinKey = ck;
   renderResearch(); renderFollowBanner(); renderDue(); renderUndo(); renderWeek();
   setChannel(d?.channel || 'email');
   const la = await get('lastAI', null);

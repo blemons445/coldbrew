@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "Coldbrew",
-  "version": "1.9.2",
-  "description": "Grade, research, and track your cold emails and LinkedIn notes. Built for students chasing internships and full-time offers.",
+  "version": "2.0.0",
+  "description": "Write better cold outreach, follow up on time, and keep relationships warm. For students and early-career people. Everything stays on your computer.",
   "icons": {
     "16": "icons/icon-16.png",
     "32": "icons/icon-32.png",
@@ -25,6 +25,8 @@
   ],
   "host_permissions": [
     "https://api.anthropic.com/*",
+    "https://generativelanguage.googleapis.com/*",
+    "https://api.openai.com/*",
     "http://localhost/*",
     "http://127.0.0.1/*",
     "https://www.linkedin.com/*",
@@ -81,5 +83,12 @@
         "https://mail.google.com/*"
       ]
     }
-  ]
+  ],
+  "background": {
+    "service_worker": "background.js",
+    "scripts": [
+      "background.js"
+    ]
+  },
+  "homepage_url": "https://github.com/blemons445/coldbrew"
 }

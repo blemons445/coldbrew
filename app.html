@@ -38,6 +38,7 @@
     <!-- TODAY -->
     <section id="tab-today" class="tab on">
       <p class="todayline"><span id="todayDate"></span><span class="muted">Everything stays on this computer</span></p>
+      <div id="nudgeBox"></div>
       <div class="tcard"><h2>To do</h2><div id="todoList" class="list"></div></div>
       <div class="tside">
         <div class="tcard" id="newBox"><h2>New since your last visit</h2><div id="newList"></div></div>
@@ -56,7 +57,8 @@
         <button data-ch="linkedin_msg" type="button">LinkedIn message</button>
       </div>
 
-      <label class="goalrow">Goal<select id="goal" aria-label="What this message is for"></select></label>
+      <div class="fchips goalchips" id="goalChips" role="radiogroup" aria-label="What this message is for"></div>
+      <select id="goal" class="hidden" aria-hidden="true" tabindex="-1"></select>
       <div class="row gap ext-only">
         <button id="grab" class="secondary sm" type="button">Grab draft from page</button>
         <span id="grabInfo" class="muted small"></span>
@@ -72,6 +74,8 @@
         </div>
         <label>What you know about them<textarea id="rNotes" rows="2" placeholder="Posted about ramping SDRs. Aggie, class of '15."></textarea></label>
       </details>
+      <label id="learnWrap">What do you want to learn from them? <span class="muted small">(your own words, a line is plenty)</span>
+        <input id="learn" autocomplete="off" placeholder="How they decided between audit and advisory"></label>
 
       <details id="researchBox">
         <summary>Research <span id="resSummary" class="muted"></span></summary>
@@ -100,10 +104,11 @@
      </div>
      <div class="col-out">
       <div id="result" class="card result"></div>
-
-      <div class="row gap actions">
-        <button id="aiBtn" class="primary" type="button">AI review + rewrite</button>
-        <button id="logBtn" class="secondary" type="button">Log as sent</button>
+      <button id="aiBtn" class="primary big" type="button"><span id="aiBtnLabel">Grade my message</span><span id="aiCost" class="cost"></span></button>
+      <div class="row gap wrap actions2">
+        <button id="councilBtn" class="secondary sm" type="button" title="Four reviewers and a chairman. Five AI calls.">Ask the council <span id="councilCost" class="cost"></span></button>
+        <button id="copyPromptBtn" class="secondary sm" type="button" title="Copy the full grading prompt to paste into any AI chat">Copy prompt</button>
+        <button id="logBtn" class="secondary sm" type="button">Log as sent</button>
       </div>
       <p id="aiHint" class="muted small"></p>
       <div id="aiOut" class="card hidden" aria-live="polite"></div>
@@ -131,8 +136,7 @@
         <textarea id="batchText" rows="6" placeholder="Hi Sarah, saw your post on...&#10;---&#10;Hi Mark, fellow Aggie here..."></textarea>
         <div class="row gap wrap">
           <button id="batchGrade" class="primary sm" type="button">Grade all</button>
-          <button id="batchLocal" class="secondary sm" type="button" disabled>Review all locally</button>
-          <button id="batchClaude" class="secondary sm" type="button" disabled>Refine checked with Claude</button>
+          <button id="batchAI" class="secondary sm" type="button" disabled>Grade with AI</button>
           <button id="batchStop" class="ghost sm hidden" type="button">Stop</button>
         </div>
         <p id="batchStatus" class="muted small"></p>
@@ -170,112 +174,219 @@
       <div id="netList" class="list"></div>
     </section>
 
-    <!-- INSIGHTS -->
-    <section id="tab-insights" class="tab">
-      <div class="row gap wrap">
-        <select id="insChannel" aria-label="Channel">
-          <option value="all">All channels</option><option value="email">Email</option>
-          <option value="linkedin_note">LinkedIn notes</option><option value="linkedin_msg">LinkedIn messages</option>
-        </select>
-        <button id="copySummary" class="secondary sm" type="button">Copy results summary</button>
-      </div>
-      <div id="insights"></div>
-    </section>
-
-
     <!-- SETTINGS -->
     <section id="tab-settings" class="tab">
-      <div class="aboutcard">
-        <div class="row gap"><img src="icons/icon-48.png" alt="Coldbrew logo" width="40" height="40"><div><div class="aboutname"><b class="bcold">cold</b>brew <span class="muted small" id="appVersion"></span></div><div class="muted small">Cold outreach that warms up over time.</div></div></div>
-        <details class="aboutmore"><summary>What it's for, and the rules it grades by</summary>
-        <p class="mission"><b>Mission:</b> help students with no connections turn cold messages into real conversations, and real conversations into internships and full-time offers.</p>
-        <ul class="does">
-          <li><b>Writes messages that stand out</b> and sound like you, built only on facts it can quote from their profile, so nothing is made up.</li>
-          <li><b>Grades every draft</b> before you send it, with the fixes worth the most points.</li>
-          <li><b>Reminds you to follow up</b> at 3 and 7 days, where most replies come from.</li>
-          <li><b>Tracks what lands</b>, from first message to coffee chat, referral, interview, and offer, so you learn from your own results.</li>
-        </ul>
-          <h4>Swap this for this</h4><table class="swaps" id="swapTable"></table>
-          <p class="small muted">The full rulebook is in PROTOCOL.md.</p>
-        </details>
+      <div class="sethead">
+        <h1>Settings</h1>
+        <input id="setSearch" type="search" placeholder="Search settings" aria-label="Search settings" autocomplete="off">
       </div>
-      <h3>Look</h3>
-      <div class="seg" id="themeSeg" role="radiogroup" aria-label="Theme">
-        <button data-theme="auto" type="button">Match system</button>
-        <button data-theme="cream" type="button">Cream</button>
-        <button data-theme="espresso" type="button">Espresso</button>
-      </div>
-      <label style="margin-top:8px">Text size</label>
-      <div class="seg" id="sizeSeg" role="radiogroup" aria-label="Text size">
-        <button data-size="normal" type="button">Normal</button>
-        <button data-size="large" type="button">Large</button>
-        <button data-size="larger" type="button">Larger</button>
-      </div>
-      <h3>AI engine</h3>
-      <div class="modes" id="modes">
-        <label class="mode"><input type="radio" name="mode" value="rules"><span><b>Rules only</b><small>Instant score and fixes. Free, offline, no rewrite.</small></span></label>
-        <label class="mode"><input type="radio" name="mode" value="ollama"><span><b>Local (Ollama)</b><small>Free and private. Best for big batches.</small></span></label>
-        <label class="mode"><input type="radio" name="mode" value="claude"><span><b>Claude</b><small>Your API key. Best rewrites.</small></span></label>
-        <label class="mode"><input type="radio" name="mode" value="hybrid"><span><b>Hybrid</b><small>Local model drafts, Claude refines the final.</small></span></label>
-      </div>
+      <nav class="stabs" role="tablist" aria-label="Settings sections">
+        <button role="tab" data-pane="you" class="on">You</button>
+        <button role="tab" data-pane="ai">AI</button>
+        <button role="tab" data-pane="messages">Messages</button>
+        <button role="tab" data-pane="appearance">Appearance</button>
+        <button role="tab" data-pane="data">Your data</button>
+        <button role="tab" data-pane="help">Help</button>
+      </nav>
+      <p id="setNoHits" class="muted hidden">No settings match that. Try a different word.</p>
 
-      <fieldset id="claudeSet">
-        <legend>Claude</legend>
-        <label>API key<input id="claudeKey" type="password" autocomplete="off" placeholder="sk-ant-..."></label>
-        <div class="grid2">
-          <label>Model<select id="claudeModel"></select></label>
-          <label>Effort<select id="claudeEffort"><option value="low">Low (fast, cheap)</option><option value="medium">Medium</option><option value="high">High</option></select></label>
+      <!-- YOU -->
+      <div class="pane on" data-pane="you">
+        <div class="sitem" data-k="about you voice credibility bio">
+          <label>About you<small>Used by the AI to keep your voice and credibility. Only true things.</small><textarea id="about" rows="3" placeholder="Junior at State studying accounting. Interned at a regional firm last summer. Looking for audit internships."></textarea></label>
         </div>
-        <div class="row gap"><button id="testClaude" class="secondary sm" type="button">Test key</button><span id="claudeStatus" class="muted small"></span></div>
-        <div class="grid2">
-          <label>Spending cap (USD)<input id="claudeBudget" type="number" min="0" step="1" inputmode="decimal"></label>
-          <label>Spent so far<span id="spendInfo" class="spend"></span></label>
+        <div class="sitem" data-k="stage student recent grad early career">
+          <label>Where you are<select id="stage"><option value="student">Student</option><option value="grad">Recent grad</option><option value="early">Early career</option></select></label>
         </div>
-        <div class="progress"><i id="spendBar" style="width:0%"></i></div>
-        <div class="row gap"><button id="resetSpend" class="ghost sm" type="button">Reset counter</button><span class="muted small">Claude calls stop when you hit the cap. Also turn off auto-reload in the Claude Console so your prepaid credits are a hard limit.</span></div>
-        <p class="muted small">Your key is stored only in this browser's extension storage and is sent only to api.anthropic.com.</p>
-      </fieldset>
-
-      <fieldset id="ollamaSet">
-        <legend>Ollama (local)</legend>
-        <label>Server URL<input id="ollamaUrl" autocomplete="off" placeholder="http://localhost:11434"></label>
-        <label>Model<input id="ollamaModel" list="ollamaModels" autocomplete="off" placeholder="qwen3:14b"><datalist id="ollamaModels"></datalist></label>
-        <div class="row gap"><button id="testOllama" class="secondary sm" type="button">Connect + load models</button><span id="ollamaStatus" class="muted small"></span></div>
-        <p class="muted small">Ollama must allow extensions: set <code>OLLAMA_ORIGINS=chrome-extension://*,moz-extension://*</code> and restart it. To use another PC on your network, also set <code>OLLAMA_HOST=0.0.0.0</code> there.</p>
-      </fieldset>
-
-      <h3>About you</h3>
-      <label>Used by the AI to keep your voice and credibility<textarea id="about" rows="3" placeholder="Junior at Texas A&M studying business. Finished final rounds for a sales internship at Tanium. Looking for SDR internships."></textarea></label>
-      <div class="grid2">
-        <label>LinkedIn note limit<select id="noteLimit"><option value="300">300 (Premium)</option><option value="200">200 (free account)</option></select></label>
-        <label>Count as "no reply" after<select id="waitDays"><option value="3">3 days</option><option value="5">5 days</option><option value="7">7 days</option><option value="14">14 days</option></select></label>
-      </div>
-      <label class="check"><input id="useInsights" type="checkbox"> Feed my reply data to the AI so rewrites follow what actually worked for me</label>
-      <h3>On LinkedIn and Gmail</h3>
-      <label class="check"><input id="showTab" type="checkbox"> Show the Coldbrew tab on the right edge of LinkedIn and Gmail</label>
-      <label class="check"><input id="watchSends" type="checkbox"> Keep my counts up to date: notice when I click Send on LinkedIn, and catch up when I open my Sent invitations, Connections, or Messaging pages</label>
-      <p class="muted small" style="margin:-4px 0 8px 26px">Coldbrew only notices your own clicks and what's on pages you open. It never clicks, scrolls, or opens pages by itself, and nothing leaves this computer. Turn it off and it stops noticing anything.</p>
-      <label>Weekly connection request limit<input id="weeklyLimit" type="number" min="1" step="1" inputmode="numeric"></label>
-      <p class="muted small" style="margin:-4px 0 8px">LinkedIn doesn't publish its limit. About 100 a week is the common figure.</p>
-      <label class="check"><input id="autoFacts" type="checkbox"> When I open a LinkedIn profile, read it and find facts automatically</label>
-      <label class="check"><input id="savePhotos" type="checkbox"> Save their profile photo and company logo when I open their LinkedIn (stored on this computer only)</label>
-      <div class="row gap wrap"><button id="enableSites" class="secondary sm" type="button">Allow on LinkedIn + Gmail</button><span id="sitesStatus" class="muted small">LibreWolf/Firefox: click this once so the tab can appear.</span></div>
-      <h3>Message styles</h3>
-      <p class="muted small">"Write versions" makes one of each checked style and tags it, so your Insights show which style gets replies.</p>
-      <div class="row gap wrap" id="styleChecks">
-        <label class="check"><input type="checkbox" value="straight"> Straight</label>
-        <label class="check"><input type="checkbox" value="funny"> Funny / absurd</label>
-        <label class="check"><input type="checkbox" value="work"> Do the job</label>
+        <div class="sitem" data-k="linkedin premium free account note limit characters">
+          <label>LinkedIn account<select id="noteLimit"><option value="200">Free (200-character notes)</option><option value="300">Premium (300-character notes)</option></select></label>
+          <p class="muted small">Free accounts only get a few personalized notes a month, so for most requests the real first message comes after they accept.</p>
+        </div>
+        <div class="sitem" data-k="voice profile how i write samples style">
+          <label>How you write<small>Paste two or three messages or comments you wrote yourself. Rewrites match your voice: your habits stay, your clichés don't.</small><textarea id="voice" rows="4" placeholder="Paste a couple of your own messages here."></textarea></label>
+        </div>
+        <div class="sitem" data-k="no reply wait days follow up">
+          <label>Count as "no reply" after<select id="waitDays"><option value="3">3 days</option><option value="5">5 days</option><option value="7">7 days</option><option value="14">14 days</option></select></label>
+        </div>
+        <h3>On LinkedIn and Gmail</h3>
+        <div class="sitem" data-k="tab drawer linkedin gmail side panel">
+          <label class="check"><input id="showTab" type="checkbox"> Show the Coldbrew tab on the right edge of LinkedIn and Gmail</label>
+        </div>
+        <div class="sitem" data-k="watch sends counts weekly up to date linkedin catch up disable">
+          <label class="check"><input id="watchSends" type="checkbox"> Keep my counts up to date: notice when I click Send on LinkedIn, and catch up when I open my Sent invitations, Connections, or Messaging pages</label>
+          <p class="muted small indent">Coldbrew only notices your own clicks and what's on pages you open. It never clicks, scrolls, or opens pages by itself, and nothing leaves this computer. Turn it off and it stops noticing anything.</p>
+        </div>
+        <div class="sitem" data-k="weekly connection request limit 100">
+          <label>Weekly connection request limit<input id="weeklyLimit" type="number" min="1" step="1" inputmode="numeric"></label>
+          <p class="muted small">LinkedIn doesn't publish its limit. About 100 a week is the common figure.</p>
+        </div>
+        <div class="sitem" data-k="research facts profile automatically photos logo">
+          <label class="check"><input id="autoFacts" type="checkbox"> When I open a LinkedIn profile, read it and find facts automatically</label>
+          <label class="check"><input id="savePhotos" type="checkbox"> Save their profile photo and company logo when I open their LinkedIn (stored on this computer only)</label>
+        </div>
+        <div class="sitem" data-k="allow permission firefox librewolf sites">
+          <div class="row gap wrap"><button id="enableSites" class="secondary sm" type="button">Allow on LinkedIn + Gmail</button><span id="sitesStatus" class="muted small">LibreWolf/Firefox: click this once so the tab can appear.</span></div>
+        </div>
       </div>
 
-      <h3>Data</h3>
-      <div class="row gap wrap">
-        <button id="backup" class="secondary sm" type="button">Download backup</button>
-        <label class="btn secondary sm filebtn">Restore backup<input id="restore" type="file" accept=".json,application/json" hidden></label>
-        <button id="loadDemo" class="ghost sm" type="button">Load demo data</button>
-        <button id="wipe" class="danger sm" type="button">Delete all data</button>
+      <!-- AI -->
+      <div class="pane" data-pane="ai">
+        <div class="sitem" data-k="ai provider claude openai chatgpt gemini local ollama lm studio engine">
+          <p class="muted small" style="margin-top:0">Pick who grades and rewrites. You use your own key, so you only pay for what you use, and you can set a spending cap. Keys stay in this browser and go only to the provider you pick.</p>
+          <div class="modes" id="providers">
+            <label class="mode"><input type="radio" name="provider" value="none"><span><b>Just the grader</b><small>Quick checks as you type. Free, offline. Use Copy prompt to grade in any AI chat.</small></span><em class="free">Free</em></label>
+            <label class="mode"><input type="radio" name="provider" value="claude"><span><b>Claude</b><small>Anthropic. Strong at following the rules and keeping your voice.</small></span></label>
+            <label class="mode"><input type="radio" name="provider" value="openai"><span><b>OpenAI (ChatGPT)</b><small>Your OpenAI API key. A ChatGPT subscription doesn't include API use.</small></span></label>
+            <label class="mode"><input type="radio" name="provider" value="gemini"><span><b>Google Gemini</b><small>Your key from Google AI Studio.</small></span></label>
+            <label class="mode"><input type="radio" name="provider" value="local"><span><b>On this computer</b><small>Ollama, LM Studio, Jan, or llama.cpp. Free and private.</small></span><em class="free">Free</em></label>
+          </div>
+        </div>
+        <fieldset id="provSet" class="sitem" data-k="api key model test price">
+          <legend id="provLegend">Claude</legend>
+          <div id="keyRow"><label>API key<input id="provKey" type="password" autocomplete="off"></label>
+            <p class="muted small"><a id="keyLink" href="#" target="_blank" rel="noopener">Get a key</a>. It's stored only in this browser and never in backups.</p></div>
+          <div id="localRow" class="hidden">
+            <label>App<select id="localApp"></select></label>
+            <label>Server address<input id="localUrl" autocomplete="off"></label>
+            <details class="small"><summary>Setup, step by step</summary>
+              <ol class="steps">
+                <li>Install the app and download a model in it (about 8 GB of memory handles a small one well).</li>
+                <li><b>Ollama:</b> set <code>OLLAMA_ORIGINS=chrome-extension://*,moz-extension://*</code> and restart Ollama. <b>LM Studio:</b> start the server and turn on CORS. <b>Jan / llama.cpp:</b> start the local API server.</li>
+                <li>Click Load models below, pick one, then Test.</li>
+              </ol>
+            </details>
+          </div>
+          <div class="grid2">
+            <label>Model<input id="provModel" list="provModels" autocomplete="off"><datalist id="provModels"></datalist></label>
+            <label id="effortWrap">Effort<select id="claudeEffort"><option value="low">Low (fast, cheap)</option><option value="medium">Medium</option><option value="high">High</option></select></label>
+          </div>
+          <div class="row gap wrap"><button id="loadModels" class="secondary sm" type="button">Load models</button><button id="testProv" class="secondary sm" type="button">Test</button><span id="provStatus" class="muted small"></span></div>
+          <div id="priceRow" class="hidden">
+            <div class="grid2">
+              <label>Price in (USD per million tokens)<input id="priceIn" type="number" min="0" step="0.01" inputmode="decimal"></label>
+              <label>Price out (USD per million tokens)<input id="priceOut" type="number" min="0" step="0.01" inputmode="decimal"></label>
+            </div>
+            <p class="muted small">Prices change often, so copy them from the <a id="priceLink" href="#" target="_blank" rel="noopener">pricing page</a> for your model. Without them, Coldbrew shows tokens instead of dollars.</p>
+          </div>
+        </fieldset>
+        <fieldset id="spendSet" class="sitem" data-k="spending cap budget cost money spent">
+          <legend>Spending</legend>
+          <div class="grid2">
+            <label>Spending cap (USD)<input id="claudeBudget" type="number" min="0" step="1" inputmode="decimal"></label>
+            <label>Spent so far<span id="spendInfo" class="spend"></span></label>
+          </div>
+          <div class="progress"><i id="spendBar" style="width:0%"></i></div>
+          <div class="row gap"><button id="resetSpend" class="ghost sm" type="button">Reset counter</button><span class="muted small">AI calls stop when you hit the cap. Prepaid credit with auto-reload off makes it a hard limit.</span></div>
+          <p class="muted small">Costs shown on buttons are estimates from message length. After each run you see what it actually cost.</p>
+        </fieldset>
+        <div class="sitem" data-k="insights learn reply data feed">
+          <label class="check"><input id="useInsights" type="checkbox"> Feed my reply data to the AI so rewrites follow what actually worked for me</label>
+        </div>
       </div>
-      <p class="muted small">Everything stays in this browser. Nothing is sent anywhere except the AI engine you pick.</p>
+
+      <!-- MESSAGES -->
+      <div class="pane" data-pane="messages">
+        <div class="sitem" data-k="banned phrases cliches hard fail">
+          <h3>Banned phrases</h3>
+          <p class="muted small">Any of these fails a message. They're overused, say nothing, and read as AI. Each comes with what to do instead.</p>
+          <table class="swaps" id="bannedTable"></table>
+          <label>Add your own, one per line<textarea id="ownBanned" rows="3" placeholder="synergy&#10;quick sync"></textarea></label>
+        </div>
+        <div class="sitem" data-k="off limits topics never mention">
+          <label>Off-limits topics, one per line<small>Never mentioned in a rewrite.</small><textarea id="offLimits" rows="3" placeholder="My GPA&#10;Open to Work"></textarea></label>
+        </div>
+        <div class="sitem" data-k="message styles straight funny do the job versions">
+          <h3>Message styles</h3>
+          <p class="muted small">"Write versions" makes one of each checked style and tags it, so Your numbers show which style gets replies.</p>
+          <div class="row gap wrap" id="styleChecks">
+            <label class="check"><input type="checkbox" value="straight"> Straight</label>
+            <label class="check"><input type="checkbox" value="funny"> Funny / absurd</label>
+            <label class="check"><input type="checkbox" value="work"> Do the job</label>
+          </div>
+        </div>
+        <div class="sitem" data-k="swap this for this rules protocol">
+          <h3>Swap this for this</h3>
+          <table class="swaps" id="swapTable"></table>
+          <p class="small muted">The full rulebook, and the research behind each rule, is in PROTOCOL.md and EVIDENCE.md on GitHub.</p>
+        </div>
+      </div>
+
+      <!-- APPEARANCE -->
+      <div class="pane" data-pane="appearance">
+        <div class="sitem" data-k="theme dark light cream espresso">
+          <label>Theme</label>
+          <div class="seg" id="themeSeg" role="radiogroup" aria-label="Theme">
+            <button data-theme="espresso" type="button">Espresso (dark)</button>
+            <button data-theme="cream" type="button">Cream (light)</button>
+            <button data-theme="auto" type="button">Match system</button>
+          </div>
+        </div>
+        <div class="sitem" data-k="text size font bigger larger zoom">
+          <label>Text size</label>
+          <div class="seg" id="sizeSeg" role="radiogroup" aria-label="Text size">
+            <button data-size="normal" type="button">Normal</button>
+            <button data-size="large" type="button">Large</button>
+            <button data-size="larger" type="button">Larger</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- YOUR DATA -->
+      <div class="pane" data-pane="data">
+        <div class="sitem" data-k="your numbers insights stats reply rate dashboard">
+          <h3>Your numbers</h3>
+          <div class="row gap wrap">
+            <select id="insChannel" aria-label="Channel">
+              <option value="all">All channels</option><option value="email">Email</option>
+              <option value="linkedin_note">LinkedIn notes</option><option value="linkedin_msg">LinkedIn messages</option>
+            </select>
+            <button id="copySummary" class="secondary sm" type="button">Copy results summary</button>
+          </div>
+          <div id="insights"></div>
+        </div>
+        <div class="sitem" data-k="backup restore download save move computer encrypt password">
+          <h3>Backups</h3>
+          <p id="lastBackup" class="small"></p>
+          <div class="row gap wrap">
+            <button id="backup" class="secondary sm" type="button">Download backup</button>
+            <label class="btn secondary sm filebtn">Restore backup<input id="restore" type="file" accept=".json,.coldbrew,application/json" hidden></label>
+          </div>
+          <details class="small"><summary>Move to another computer (password-protected)</summary>
+            <p class="muted">Makes a backup file locked with a password you choose. Handy if the file goes through email or a cloud drive. Coldbrew can't recover a forgotten password.</p>
+            <div class="row gap wrap"><input id="movePass" type="password" autocomplete="new-password" placeholder="Password" class="grow"><button id="moveOut" class="secondary sm" type="button">Download locked backup</button></div>
+          </details>
+          <p class="muted small">AI keys are never saved in backups. You can also drop a backup, a CSV, or a LinkedIn export anywhere on this page.</p>
+          <label class="check"><input id="backupNudge" type="checkbox"> Remind me to back up (at most once a month, once I have 10+ people)</label>
+        </div>
+        <div class="sitem" data-k="demo data delete wipe erase all">
+          <h3>Everything else</h3>
+          <div class="row gap wrap">
+            <button id="loadDemo" class="ghost sm" type="button">Load demo data</button>
+            <button id="wipe" class="danger sm" type="button">Delete all data</button>
+          </div>
+          <p class="muted small">Everything stays in this browser. Nothing is sent anywhere except the AI you pick.</p>
+        </div>
+      </div>
+
+      <!-- HELP -->
+      <div class="pane" data-pane="help">
+        <div class="aboutcard sitem" data-k="about mission version coldbrew">
+          <div class="row gap"><img src="icons/icon-48.png" alt="Coldbrew logo" width="40" height="40"><div><div class="aboutname"><b class="bcold">cold</b>brew <span class="muted small" id="appVersion"></span></div><div class="muted small">Cold outreach that warms up over time.</div></div></div>
+          <p class="mission">Helps students with no connections turn cold messages into real conversations, and real conversations into relationships that last.</p>
+        </div>
+        <div class="sitem" data-k="tutorial tour replay walkthrough">
+          <button id="replayTour" class="secondary sm" type="button">Replay the tutorial</button>
+        </div>
+        <div class="sitem" data-k="report problem bug feedback github email support">
+          <h3>Report a problem</h3>
+          <p class="muted small">Coldbrew is open source. Tell me what broke and I'll fix it. Don't include anyone's private messages.</p>
+          <div class="row gap wrap"><a id="reportBtn" class="btn secondary sm" href="#" target="_blank" rel="noopener">Report on GitHub</a><a id="mailBtn" class="btn secondary sm hidden" href="#">Email me</a></div>
+        </div>
+        <div class="sitem" data-k="privacy policy data collected">
+          <h3>Privacy</h3>
+          <p class="muted small">Coldbrew collects nothing. Your messages, people, and numbers stay in this browser. The only thing that leaves is what you send to the AI you pick, when you click a button. <a href="https://blemons445.github.io/coldbrew/privacy.html" target="_blank" rel="noopener">Full privacy policy</a></p>
+        </div>
+      </div>
     </section>
   </main>
 </div>
