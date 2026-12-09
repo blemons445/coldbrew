@@ -629,7 +629,7 @@ function setBadge(n) {
 const daysAgo = (iso) => Math.max(0, Math.floor((Date.now() - Date.parse(iso)) / 864e5));
 function renderDue() {
   const due = log.filter((e) => followUpDue(e));
-  $('#logCount').textContent = (log.length || '') + (due.length ? ` · ${due.length} due` : '');
+  $('#logCount').textContent = due.length ? `${due.length} due` : '';
   const b = $('#dueBanner');
   const net = buildNetwork(log, people);
   const h = networkHealth(net);
