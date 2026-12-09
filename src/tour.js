@@ -11,7 +11,8 @@ const STOPS = [
   ['settings', 'Settings', 'Your AI, your banned phrases, backups, and Your numbers: what actually gets you replies.'],
 ];
 
-export function startTour({ settings, save, showTab, openPane, providers, onProvider, onDone }) {
+export function startTour({ settings, save, showTab, openPane, providers, onProvider, onDone, wantsDemo, onDemo }) {
+  let demo = !!wantsDemo;
   const root = document.getElementById('tour');
   const s = settings;
   let step = 0;
@@ -53,7 +54,8 @@ export function startTour({ settings, save, showTab, openPane, providers, onProv
         <li>Pick Connections, Messages, and Invitations, then Request archive.</li>
         <li>When the email comes, drop the .zip anywhere on Coldbrew's Log tab.</li>
       </ol>
-      <p class="muted small">No export yet? Skip this. Coldbrew also notices your sends on LinkedIn as you make them.</p>` + nav('Show me around');
+      <p class="muted small">No export yet? Skip this. Coldbrew also notices your sends on LinkedIn as you make them.</p>
+      ${onDemo ? `<label class="check"><input id="tDemo" type="checkbox" ${demo ? 'checked' : ''}> Fill it with sample people for the tour. You can remove them in Settings › Your data.</label>` : ''}` + nav('Show me around');
     root.innerHTML = `<div class="tbox" role="dialog" aria-modal="true" aria-label="Welcome to Coldbrew">${html}</div>`;
     root.classList.remove('hidden');
     const f = root.querySelector('textarea, input, .primary'); if (f) f.focus();
@@ -61,9 +63,11 @@ export function startTour({ settings, save, showTab, openPane, providers, onProv
   function collect() {
     const a = root.querySelector('#tAbout'); if (a) s.about = a.value.trim();
     const kk = root.querySelector('#tKey'); if (kk) s[s.provider + 'Key'] = kk.value.trim();
+    const d = root.querySelector('#tDemo'); if (d) demo = d.checked;
   }
   async function finishSetup() {
     s.onboarded = true; await save(); root.innerHTML = ''; root.classList.add('hidden');
+    if (demo && onDemo) await onDemo();
     coach(0);
   }
   function coach(i) {

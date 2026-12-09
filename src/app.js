@@ -1214,7 +1214,7 @@ function renderWeek() {
 async function dropDemo() {
   log = log.filter((x) => !x.demo && !x.sample);
   people = Object.fromEntries(Object.entries(people).filter(([, p]) => !p.demo));
-  await saveLog(log); await set('people', people); refreshInsights(); renderToday();
+  await saveLog(log); await set('people', people); refreshInsights(); renderToday(); demoButton();
 }
 function refreshInsights() {
   insights = computeInsights(log, { waitDays: settings.waitDays, noteLimit: settings.noteLimit, channel: 'all' });
@@ -1724,12 +1724,21 @@ document.addEventListener('drop', async (e) => {
     toast('Drop a Coldbrew backup, a CSV, or your LinkedIn export (.zip)');
   } catch { toast("Couldn't read that file"); }
 });
-$('#loadDemo').addEventListener('click', async () => {
-  if (log.some((e) => e.demo || e.sample)) { toast('Demo data is already loaded'); return; }
+function hasDemo() { return log.some((e) => e.demo || e.sample) || Object.values(people).some((p) => p.demo); }
+function demoButton() { const b = $('#loadDemo'); if (b) b.textContent = hasDemo() ? 'Remove demo data' : 'Load demo data'; }
+async function loadDemo() {
+  if (hasDemo()) return;
   const smp = makeSamples();
   log = [...smp.log, ...makeDemoLog(), ...log].sort((a, b) => (b.sentAt || '').localeCompare(a.sentAt || ''));
   people = { ...smp.people, ...people }; await set('people', people);
-  await saveLog(log); refreshInsights(); showTab('today'); toast('Loaded sample people and 200 demo sends. Remove them in Settings › Your data.', 4500);
+  await saveLog(log); refreshInsights(); demoButton();
+}
+$('#loadDemo').addEventListener('click', async () => {
+  if (hasDemo()) { await dropDemo(); demoButton(); toast('Demo data removed'); return; }
+  const smp = makeSamples();
+  log = [...smp.log, ...makeDemoLog(), ...log].sort((a, b) => (b.sentAt || '').localeCompare(a.sentAt || ''));
+  people = { ...smp.people, ...people }; await set('people', people);
+  await saveLog(log); refreshInsights(); demoButton(); showTab('today'); toast('Loaded sample people and 200 demo sends. Remove them in Settings › Your data.', 4500);
 });
 let wipeArmed = false;
 $('#wipe').addEventListener('click', async () => {
@@ -1929,6 +1938,8 @@ function runTour() {
     showTab, openPane: openSettingsPane,
     onProvider: (p) => { requestOrigins(originsFor(p)); },
     onDone: () => renderToday(),
+    wantsDemo: !log.length,
+    onDemo: () => loadDemo(),
   });
 }
 $('#replayTour').addEventListener('click', () => runTour());
@@ -1971,6 +1982,7 @@ try { $('#appVersion').textContent = 'v' + ext.runtime.getManifest().version; } 
   if (startTab === 'batch') $('#batchBox').open = true;
   if (isFull && await get('importHint', false)) { set('importHint', false); toast('Opened in a full tab so the file picker works. Click Import again here.', 5000); }
   if (isPopup) $('#body').focus();
+  demoButton();
   if (!settings.onboarded && !isPanel) runTour();
   if (isPanel) {
     pageEvents.push((d) => { if (d.event === 'navigated' || d.event === 'opened') syncWithPage(); });
