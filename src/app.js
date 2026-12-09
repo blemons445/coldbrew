@@ -7,7 +7,7 @@ import { startTour } from './tour.js';
 import { parseCSVObjects, toCSV, pick } from './csv.js';
 import { grabFromPage, insertIntoPage, grabResearch, pageContext } from './page.js';
 import { ext, isExtension, get, set, getSettings, saveSettings, getLog, saveLog } from './storage.js';
-import { makeDemoLog } from './demo.js';
+import { makeDemoLog, makeSamples } from './demo.js';
 import { readZip, parseLinkedInExport, dedupeAgainst, updatesFor } from './linkedin.js';
 import { buildNetwork, networkHealth, personKey, CADENCES, MONTHS, CHECKIN_IDEAS } from './network.js';
 import { absorb, invitesFromExport, weekSummary, emptyWatch, SENT_PAGE_URL, DEFAULT_WEEKLY_LIMIT } from './watch.js';
@@ -597,8 +597,10 @@ function renderToday() {
       <div class="tw"><b>${esc(t.name)}${t.company ? ` <span class="muted">· ${esc(t.company)}</span>` : ''}</b><span class="muted small">${esc(t.sub)}</span></div>
       ${t.kind === 'chat' ? `<button class="primary sm" type="button" data-openperson="${esc(t.id)}">Open</button>` : `<button class="primary sm" type="button" ${t.kind === 'follow' ? `data-follow="${esc(t.id)}"` : `data-checkin="${esc(t.id)}"${t.kind === 'recruit' ? ' data-recruit="1"' : ''}`}>Write</button>`}
     </div>`).join('') + (items.length > shown.length ? `<button class="ghost sm" type="button" id="todoMore">Show all ${items.length}</button>` : '')
-    : `<div class="empty">Nothing due today. Write someone new on the <a href="#" data-goto="grade">Write</a> tab, or let it steep.</div>`;
+    : log.length ? `<div class="empty">Nothing due today. Write someone new on the <a href="#" data-goto="grade">Write</a> tab, or let it steep.</div>`
+      : `<div class="empty">Nothing here yet. Write your first message on the <a href="#" data-goto="grade">Write</a> tab, drop your LinkedIn export on the Log tab, or <a href="#" id="tryDemo">look around with sample data</a>.</div>`;
   const m = $('#todoMore'); if (m) m.onclick = () => { todoAll = true; renderToday(); };
+  const td = $('#tryDemo'); if (td) td.onclick = (e) => { e.preventDefault(); $('#loadDemo').click(); };
   $('#nudgeBox').innerHTML = backupNudge();
   renderNew();
 }
@@ -1207,6 +1209,11 @@ function renderWeek() {
 }
 
 /* ---------------- Insights ---------------- */
+async function dropDemo() {
+  log = log.filter((x) => !x.demo && !x.sample);
+  people = Object.fromEntries(Object.entries(people).filter(([, p]) => !p.demo));
+  await saveLog(log); await set('people', people); refreshInsights(); renderToday();
+}
 function refreshInsights() {
   insights = computeInsights(log, { waitDays: settings.waitDays, noteLimit: settings.noteLimit, channel: 'all' });
   renderDue();
@@ -1224,7 +1231,7 @@ function renderInsights() {
   const maxRate = Math.max(0.0001, ...ins.buckets.map((b) => b.rate));
   const progress = Math.min(1, ins.n / 30);
   el.innerHTML = `
-    ${demo ? `<div class="banner">This includes demo data. <a href="#" id="dropDemo">Remove demo data</a> before you log real sends.</div>` : ''}
+    ${demo || log.some((x) => x.sample) ? `<div class="banner">This includes demo data. <a href="#" id="dropDemo">Remove demo data</a> before you log real sends.</div>` : ''}
     <div class="kpis">
       <div class="kpi"><b>${ins.n}</b><span>Sends with outcome</span></div>
       <div class="kpi"><b>${ins.replies}</b><span>Replies</span></div>
@@ -1249,7 +1256,7 @@ function renderInsights() {
     ${ins.variants.length ? `<div class="card"><h3>By version tag</h3><table><tr><th>Version</th><th class="num">Sends</th><th class="num">Replies</th><th class="num">Rate</th></tr>
       ${ins.variants.map((v) => `<tr><td>${esc(v.variant)}</td><td class="num">${v.n}</td><td class="num">${v.r}</td><td class="num">${pct(v.r / v.n)}</td></tr>`).join('')}</table></div>` : ''}`;
   const dd = $('#dropDemo');
-  if (dd) dd.onclick = async (e) => { e.preventDefault(); log = log.filter((x) => !x.demo); await saveLog(log); refreshInsights(); renderInsights(); toast('Demo data removed'); };
+  if (dd) dd.onclick = async (e) => { e.preventDefault(); await dropDemo(); renderInsights(); toast('Demo data removed'); };
 }
 $('#insChannel').addEventListener('change', renderInsights);
 $('#copySummary').addEventListener('click', () => {
@@ -1716,9 +1723,11 @@ document.addEventListener('drop', async (e) => {
   } catch { toast("Couldn't read that file"); }
 });
 $('#loadDemo').addEventListener('click', async () => {
-  if (log.some((e) => e.demo)) { toast('Demo data is already loaded'); return; }
-  log = [...makeDemoLog(), ...log].sort((a, b) => (b.sentAt || '').localeCompare(a.sentAt || ''));
-  await saveLog(log); refreshInsights(); showTab('settings'); openSettingsPane('data'); toast('Loaded 200 demo sends. Remove them here in Your numbers.');
+  if (log.some((e) => e.demo || e.sample)) { toast('Demo data is already loaded'); return; }
+  const smp = makeSamples();
+  log = [...smp.log, ...makeDemoLog(), ...log].sort((a, b) => (b.sentAt || '').localeCompare(a.sentAt || ''));
+  people = { ...smp.people, ...people }; await set('people', people);
+  await saveLog(log); refreshInsights(); showTab('today'); toast('Loaded sample people and 200 demo sends. Remove them in Settings › Your data.', 4500);
 });
 let wipeArmed = false;
 $('#wipe').addEventListener('click', async () => {

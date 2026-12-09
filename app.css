@@ -80,7 +80,7 @@ body.popup .aichip, body.panel .aichip { max-width: 150px; overflow: hidden; tex
 .todo .tw b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .newlist { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 3px; }
 @media (min-width: 760px) { body.full #tab-today.on { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 14px; align-items: start; }
-body.full #tab-today .todayline { grid-column: 1 / -1; }
+body.full #tab-today .todayline, body.full #nudgeBox { grid-column: 1 / -1; }
  }
 .tside { display: flex; flex-direction: column; gap: 10px; }
 @media (max-width: 759px) { body.full .tabs { order: 3; width: 100%; } body.full .topr { margin-left: auto; } }
@@ -452,3 +452,6 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--caramel); }
 .tabs button.pulse, .iconbtn.pulse { box-shadow: 0 0 0 2px var(--band-on); }
 
 .actions2 button { white-space: nowrap; }
+
+#nudgeBox:empty { display: none; }
+#tab-settings.searching .pane.hit::before { content: attr(data-label); }
