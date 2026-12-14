@@ -472,3 +472,8 @@ body.popup .tabs button, body.panel .tabs button { padding: 6px 8px; font-size: 
 .warnbox .row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
 .toneq { margin: 6px 0 10px; }
 .toneq .fchips { margin-top: 4px; }
+
+.lbl { display: flex; flex-direction: column; gap: 4px; font-weight: 600; font-size: 12px; color: var(--muted); }
+.lbl small { font-weight: 500; color: var(--muted); }
+.voices { display: grid; gap: 8px; margin-top: 6px; }
+.voices label { display: block; }

@@ -1622,7 +1622,10 @@ function fillProvider() {
 }
 function fillSettings() {
   fillProvider();
-  ['claudeEffort', 'about', 'voice'].forEach((k) => ($('#' + k).value = settings[k] ?? ''));
+  ['claudeEffort', 'about'].forEach((k) => ($('#' + k).value = settings[k] ?? ''));
+  // Older versions kept one big box; its text goes into Sample 1.
+  const vs = Array.isArray(settings.voiceSamples) ? settings.voiceSamples : [settings.voice || ''];
+  $$('.voiceS').forEach((t) => (t.value = vs[+t.dataset.i] || ''));
   renderTone();
   $('#stage').value = settings.stage || 'student';
   $('#ownBanned').value = (settings.ownBanned || []).join('\n');
@@ -1658,8 +1661,14 @@ $('#localApp').addEventListener('change', () => {
   if (app) { $('#localUrl').value = app[2]; settings.localUrl = app[2]; persist(); }
 });
 $('#localUrl').addEventListener('input', debounce(() => { settings.localUrl = $('#localUrl').value.trim(); persist(); }, 300));
-['claudeEffort', 'about', 'voice'].forEach((k) =>
+['claudeEffort', 'about'].forEach((k) =>
   $('#' + k).addEventListener('input', debounce(() => { settings[k] = $('#' + k).value.trim(); persist(); }, 300)));
+// Three separate samples. settings.voice stays the joined text, so grading, backups and older code keep working.
+$$('.voiceS').forEach((t) => t.addEventListener('input', debounce(() => {
+  settings.voiceSamples = $$('.voiceS').map((x) => x.value.trim());
+  settings.voice = settings.voiceSamples.filter(Boolean).map((s, i) => `Sample ${i + 1}:\n${s}`).join('\n\n');
+  persist();
+}, 300)));
 $('#stage').addEventListener('change', () => { settings.stage = $('#stage').value; persist(); });
 // Your tone: set once, used by every grade, rewrite and version.
 function renderTone() {

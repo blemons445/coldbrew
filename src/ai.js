@@ -99,7 +99,7 @@ Good enough, send it: at most ${MAX_FIXES} fixes, only ones worth real points. I
 In claims, list every fact in your rewrite about the recipient, their company, or the sender, and the exact source words behind it. If you can't point to a source for a claim, take the claim out of the rewrite.
 ${about ? `\nAbout the sender (use for voice and credibility, don't pad with it): ${about}` : ''}
 ${toneLine(tone) ? `\n${toneLine(tone)}` : ''}
-${voice ? `\nHow the sender writes (match this voice; keep their habits, drop their clichés; where it disagrees with the tone above, this wins):\n${voice.slice(0, 1500)}` : ''}
+${voice ? `\nHow the sender writes (separate samples; each may be a different kind, like a comment, a message or a long post, so take their word choice and rhythm, not the format or length. Keep their habits, drop their clichés; where it disagrees with the tone above, this wins):\n${voice.slice(0, 2400)}` : ''}
 
 ${SAFETY}
 
@@ -313,7 +313,7 @@ Hard rules:
 - The sender's own credentials come only from ABOUT THE SENDER. Don't invent achievements.
 - Sound like a sharp human: contractions, plain words, no em dashes, no "It's not X, it's Y", no exclamation-point stacking.
 ${toneLine(tone) ? `- ${toneLine(tone)}` : ''}
-${voice ? `- Match how the sender writes (keep their habits, drop their clichés; where it disagrees with the tone, this wins):\n${voice.slice(0, 1500)}` : ''}
+${voice ? `- Match how the sender writes. These are separate samples; each may be a different kind (a comment, a message, a long post), so take their word choice and rhythm, not the format or length. Keep their habits, drop their clichés; where it disagrees with the tone, this wins:\n${voice.slice(0, 2400)}` : ''}
 - ${bannedLine(banned)}
 ${offLimits && offLimits.length ? `- Never mention these topics: ${offLimits.join('; ')}.` : ''}
 - One ask, at the end, easy to answer. End on that question or ask. Add nothing after it: no closer about how short a reply can be, no "no pressure", no "a line back is plenty".
