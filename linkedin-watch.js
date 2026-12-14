@@ -61,6 +61,15 @@
   }
 
   /* ---------- 1. Connection requests ---------- */
+  // What you type into a pop-up's note box, kept until you click Send. LinkedIn's note box has changed
+  // shape before (textarea, then a rich-text box), so this catches the note whatever the box is.
+  let typedNote = null;
+  document.addEventListener('input', (e) => {
+    const t = e.target;
+    if (!t || !t.closest || !t.closest('[role="dialog"], [role="alertdialog"], dialog, [aria-modal="true"], .artdeco-modal')) return;
+    const text = clean(t.value ?? t.innerText ?? '');
+    typedNote = text ? { text, t: Date.now() } : null;
+  }, true);
   // Clicking "Connect" tells us who; clicking Send in the dialog that follows is the send.
   let pendingInvite = null;
   const buttonLabel = (b) => clean(b.getAttribute('aria-label') || b.innerText || '');
@@ -95,8 +104,12 @@
     if (!dialog) return false;
     const label = buttonLabel(btn);
     if (!/^send\b/i.test(label)) return false;
-    if (!dialog.querySelector('textarea, [id*="invite" i], [class*="invite" i]') && !/invitation|connect/i.test(dialog.innerText || '')) return false;
-    const note = clean((dialog.querySelector('textarea#custom-message, textarea[name="message"], textarea') || {}).value || '');
+    const justClickedConnect = pendingInvite && Date.now() - pendingInvite.t < 10 * 60e3;
+    if (!justClickedConnect && !dialog.querySelector('textarea, [contenteditable="true"], [role="textbox"], [id*="invite" i], [class*="invite" i]') && !/invitation|connect/i.test(dialog.innerText || '')) return false;
+    const box = dialog.querySelector('textarea#custom-message, textarea[name="message"], textarea, [contenteditable="true"], [role="textbox"]');
+    let note = clean(box ? (box.value ?? box.innerText) : '');
+    if (!note && typedNote && Date.now() - typedNote.t < 10 * 60e3) note = typedNote.text;
+    typedNote = null;
     let { name, url } = pendingInvite && Date.now() - pendingInvite.t < 10 * 60e3 ? pendingInvite : { name: '', url: '' };
     if (!name && /^\/in\//.test(location.pathname)) {
       name = clean((document.querySelector('main h1') || {}).innerText || '');
@@ -209,19 +222,41 @@
   /* ---------- 3. Catch-up pages you open yourself ---------- */
   // Reads only what's on screen. If you scroll, it reads the new rows too; it never scrolls for you.
   const PAGES = [
-    { type: 'sent-page', test: () => /^\/mynetwork\/invitation-manager\/sent/.test(location.pathname), read: readPeople(/sent|today|yesterday|\d+\s*\w+\s+ago/i, (row) => (row.innerText.match(/(sent\s+)?(today|yesterday|\d+\s+\w+\s+ago)/i) || [''])[0]) },
+    { type: 'sent-page', test: () => /^\/mynetwork\/invitation-manager\/sent/.test(location.pathname), read: readPeople(/sent|today|yesterday|\d+\s*\w+\s+ago/i, (row) => (row.innerText.match(/(sent\s+)?(today|yesterday|\d+\s+\w+\s+ago)/i) || [''])[0], true) },
     { type: 'connections-page', test: () => /^\/mynetwork\/invite-connect\/connections/.test(location.pathname), read: readPeople(/connected/i, () => '') },
     { type: 'messaging-list', test: () => /^\/messaging/.test(location.pathname), read: readConversations },
   ];
-  function readPeople(rowMatch, agoOf) {
+  // A person's row: the nearest box around their profile link that has the row's text (like "Sent 3 days ago")
+  // and no other person in it. LinkedIn's newer pages don't use list items, so don't count on <li>.
+  function rowFor(a, rowMatch) {
+    const url = profileUrl(a);
+    for (let el = a.parentElement, i = 0; el && el !== document.body && i < 10; el = el.parentElement, i++) {
+      const others = [...el.querySelectorAll('a[href*="/in/"]')].some((x) => { const u = profileUrl(x); return u && u !== url; });
+      if (others) return null;
+      if (rowMatch.test(el.innerText || '')) return el;
+    }
+    return null;
+  }
+  // The note you wrote shows under the "Sent ... ago" line on the Sent invitations page.
+  function noteOf(row, name) {
+    const lines = (row.innerText || '').split('\n').map(clean).filter(Boolean);
+    const i = lines.findIndex((l) => /^sent\b/i.test(l) || /^(today|yesterday|\d+\s+\w+\s+ago)$/i.test(l));
+    if (i < 0) return '';
+    const rest = lines.slice(i + 1).filter((l) => !/^(withdraw|message|pending|see more|…?more)$/i.test(l) && l !== name);
+    const note = rest.join(' ');
+    return note.length >= 15 ? note.slice(0, 1000) : '';
+  }
+  function readPeople(rowMatch, agoOf, withNote) {
     return () => {
       const seen = new Map();
       for (const a of document.querySelectorAll('main a[href*="/in/"]')) {
-        const row = a.closest('li') || a.parentElement?.parentElement?.parentElement;
-        if (!row || !rowMatch.test(row.innerText || '')) continue;
         const url = profileUrl(a), name = nameFromLink(a);
         if (!url || !name || seen.has(url)) continue;
-        seen.set(url, { name, url, ago: agoOf(row) });
+        const row = rowFor(a, rowMatch);
+        if (!row) continue;
+        const item = { name, url, ago: agoOf(row) };
+        if (withNote) { const n = noteOf(row, name); if (n) item.note = n; }
+        seen.set(url, item);
       }
       return [...seen.values()];
     };
@@ -247,7 +282,7 @@
       const items = page.read();
       if (debug) {
         const links = [...document.querySelectorAll('main a[href*="/in/"]')];
-        const row = links[0] && (links[0].closest('li') || links[0].parentElement?.parentElement?.parentElement);
+        const row = links.map((a) => rowFor(a, /sent|today|yesterday|ago|connected/i)).find(Boolean) || (links[0] && links[0].parentElement?.parentElement?.parentElement);
         record({ kind: 'page', type: page.type, found: items.length, profileLinks: links.length, listItems: document.querySelectorAll('main li').length,
           firstRow: row ? { ...shapeOf(row), text: redact((row.innerText || '').slice(0, 160)) } : null });
       }

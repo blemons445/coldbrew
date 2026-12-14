@@ -68,6 +68,22 @@ export function absorb(watch, log, events, { now = Date.now(), uid = () => Math.
     return next;
   };
 
+  // One log entry per connection request. A later sighting with the note fills in an entry that had none.
+  const noteEntry = (name, url, note, at, source, windowMs) => {
+    const body = clean(note) ? String(note).trim() : '';
+    const u = normUrl(url), k = nameKey(name);
+    const dup = out.find((e) => e.channel === 'linkedin_note' && ((u && normUrl(e.profileUrl) === u) || nameKey(e.name) === k)
+      && (Math.abs(Date.parse(e.sentAt) - Date.parse(at)) < windowMs || (body && clean(e.body) === clean(body))));
+    if (dup) {
+      if (body && !clean(dup.body)) { dup.body = body; dup.needsGrade = true; delete dup.noNote; changed.updated++; }
+      if (u && !dup.profileUrl) dup.profileUrl = u;
+      return;
+    }
+    out.unshift({ id: uid(), createdAt: at, sentAt: at, channel: 'linkedin_note', subject: '', body, name: clean(name), company: '', role: '',
+      profileUrl: u, notes: '', variant: '', status: 'sent', goal: 'cold', source, ...(body ? { needsGrade: true } : { noNote: true }) });
+    changed.added++;
+  };
+
   for (const ev of events || []) {
     if (!ev || !ev.id || done.has(ev.id)) continue;
     done.add(ev.id);
@@ -76,14 +92,8 @@ export function absorb(watch, log, events, { now = Date.now(), uid = () => Math.
     if (ev.type === 'invite') {
       upsertInvite(ev.name, ev.url, { sentAt: at, note: !!clean(ev.note), src: 'browser' });
       w.meta.lastBrowserAt = later(w.meta.lastBrowserAt, at);
-      if (clean(ev.note) && clean(ev.name)) {
-        const dup = out.find((e) => e.channel === 'linkedin_note' && nameKey(e.name) === nameKey(ev.name) && Math.abs(Date.parse(e.sentAt) - Date.parse(at)) < 2 * DAY);
-        if (!dup) {
-          out.unshift({ id: uid(), createdAt: at, sentAt: at, channel: 'linkedin_note', subject: '', body: ev.note.trim(), name: clean(ev.name), company: '', role: '',
-            profileUrl: normUrl(ev.url), notes: '', variant: '', status: 'sent', goal: 'cold', source: 'browser', needsGrade: true });
-          changed.added++;
-        }
-      }
+      // Every request you send shows up in your log, with or without a note.
+      if (clean(ev.name)) noteEntry(ev.name, ev.url, ev.note, at, 'browser', 2 * DAY);
     }
 
     if (ev.type === 'message' && clean(ev.name)) {
@@ -112,7 +122,10 @@ export function absorb(watch, log, events, { now = Date.now(), uid = () => Math.
       w.meta.lastSentPageAt = at;
       for (const it of ev.items || []) {
         const t = parseAgo(it.ago, Date.parse(at));
-        upsertInvite(it.name, it.url, { sentAt: Number.isFinite(t) ? new Date(t).toISOString() : at, src: 'sent-page', ...(it.ago ? {} : { approx: true }) });
+        const when = Number.isFinite(t) ? new Date(t).toISOString() : at;
+        upsertInvite(it.name, it.url, { sentAt: when, src: 'sent-page', ...(it.ago ? {} : { approx: true }) });
+        // The Sent page shows your note. Fill in a request we saw without one, or add one we missed.
+        if (clean(it.note)) noteEntry(it.name, it.url, it.note, when, 'sent-page', 8 * DAY);
       }
     }
 

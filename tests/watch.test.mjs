@@ -11,7 +11,28 @@ test('25 requests sent with Coldbrew closed are all counted when it opens', () =
   const events = Array.from({ length: 25 }, (_, i) => ({ id: 'e' + i, type: 'invite', name: `Person ${i}`, url: `https://www.linkedin.com/in/p${i}/`, note: '', at: at(i) }));
   const r = absorb(emptyWatch(), [], events, { now: NOW, uid });
   assert.equal(weekCount(r.watch, NOW), 25);
-  assert.equal(r.log.length, 0, 'requests without a note are counted, not logged as messages');
+  assert.equal(r.log.length, 25, 'every request shows up in the log');
+  assert.ok(r.log.every((e) => e.noNote && !e.body && !e.needsGrade));
+});
+
+test('a note read later from the Sent page fills in a request seen without one, and adds one that was missed', () => {
+  const ev = [{ id: 'a', type: 'invite', name: 'Kim Ray', url: 'https://www.linkedin.com/in/kim/', note: '', at: at(1) }];
+  const one = absorb(emptyWatch(), [], ev, { now: NOW, uid });
+  assert.equal(one.log.length, 1);
+  const page = [{ id: 'p', type: 'sent-page', at: new Date(NOW).toISOString(), items: [
+    { name: 'Kim Ray', url: 'https://www.linkedin.com/in/kim/', ago: 'Sent 1 hour ago', note: 'Hi Kim, fellow Aggie here and curious about your team.' },
+    { name: 'Lee Park', url: 'https://www.linkedin.com/in/lee/', ago: 'Sent 2 days ago', note: 'Hi Lee, saw your talk at the career fair last week.' },
+    { name: 'No Note', url: 'https://www.linkedin.com/in/nn/', ago: 'Sent 3 days ago' },
+  ] }];
+  const two = absorb(one.watch, one.log, page, { now: NOW, uid });
+  const kim = two.log.filter((e) => e.name === 'Kim Ray');
+  assert.equal(kim.length, 1);
+  assert.match(kim[0].body, /fellow Aggie/);
+  assert.ok(kim[0].needsGrade && !kim[0].noNote);
+  assert.equal(two.log.filter((e) => e.name === 'Lee Park').length, 1);
+  assert.equal(two.log.filter((e) => e.name === 'No Note').length, 0, "the Sent page alone doesn't add requests without a note");
+  const three = absorb(two.watch, two.log, [{ ...page[0], id: 'p2' }], { now: NOW, uid });
+  assert.equal(three.log.length, two.log.length, 'seeing the page again adds nothing');
 });
 
 test('the same events twice are only counted once', () => {

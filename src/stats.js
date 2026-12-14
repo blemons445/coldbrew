@@ -25,6 +25,8 @@ export const FOLLOW_DAYS = [3, 7];
 export const FOLLOW_WINDOW_DAYS = 30;
 export function followUpDue(e, now = Date.now()) {
   if (e.demo || e.imported || !(e.status === 'sent' || e.status === 'no_reply')) return false;
+  // A connection request nobody has accepted yet can't be followed up on LinkedIn. Wait for the accept.
+  if (e.channel === 'linkedin_note') return false;
   const sent = Date.parse(e.sentAt || '');
   if (Number.isFinite(sent) && now - sent > FOLLOW_WINDOW_DAYS * 864e5) return false;
   const n = e.followUps || 0;
