@@ -1663,6 +1663,10 @@ $('#localApp').addEventListener('change', () => {
 $('#localUrl').addEventListener('input', debounce(() => { settings.localUrl = $('#localUrl').value.trim(); persist(); }, 300));
 ['claudeEffort', 'about'].forEach((k) =>
   $('#' + k).addEventListener('input', debounce(() => { settings[k] = $('#' + k).value.trim(); persist(); }, 300)));
+$('#voiceInfoBtn').addEventListener('click', () => {
+  const box = $('#voiceInfo'); box.hidden = !box.hidden;
+  $('#voiceInfoBtn').setAttribute('aria-expanded', String(!box.hidden));
+});
 // Three separate samples. settings.voice stays the joined text, so grading, backups and older code keep working.
 $$('.voiceS').forEach((t) => t.addEventListener('input', debounce(() => {
   settings.voiceSamples = $$('.voiceS').map((x) => x.value.trim());

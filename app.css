@@ -477,3 +477,9 @@ body.popup .tabs button, body.panel .tabs button { padding: 6px 8px; font-size: 
 .lbl small { font-weight: 500; color: var(--muted); }
 .voices { display: grid; gap: 8px; margin-top: 6px; }
 .voices label { display: block; }
+.lblrow { display: inline-flex; align-items: center; gap: 6px; }
+.ibtn { width: 18px; height: 18px; padding: 0; border-radius: 50%; border: 1px solid var(--line); background: var(--surface); color: var(--muted); font: italic 700 11px/1 Manrope, sans-serif; cursor: pointer; }
+.ibtn:hover, .ibtn[aria-expanded="true"] { border-color: var(--accent); color: var(--text); }
+.ibox { font-weight: 500; color: var(--text); background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; line-height: 1.5; }
+.ibox ol { margin: 4px 0 6px; padding-left: 18px; }
+.ibox p { margin: 0; color: var(--muted); }
