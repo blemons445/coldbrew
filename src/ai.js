@@ -239,7 +239,7 @@ export const STYLES = {
   },
   funny: {
     label: 'Funny / absurd',
-    guide: 'Make them smile in the first two lines. Self-aware, playful, a little absurd, and tied to a verified fact about them, their company, or the sender\'s own situation (a student cold-emailing strangers is inherently a bit funny). One joke, not a stand-up set. Never mock them or their company. No jokes about appearance, politics, religion, or anything edgy. Still ends with one small, clear ask.',
+    guide: 'Make them smile in the first two lines. Self-aware, playful, a little absurd, and tied to a verified fact about them, their company, or the sender\'s own situation (a student cold-emailing strangers is inherently a bit funny). The joke is about them or the situation, never about the message itself. One joke, not a stand-up set. Never mock them or their company. No jokes about appearance, politics, religion, or anything edgy. Still ends with one small, clear ask.',
   },
   work: {
     label: 'Do the job',
@@ -316,7 +316,9 @@ ${toneLine(tone) ? `- ${toneLine(tone)}` : ''}
 ${voice ? `- Match how the sender writes (keep their habits, drop their clichés; where it disagrees with the tone, this wins):\n${voice.slice(0, 1500)}` : ''}
 - ${bannedLine(banned)}
 ${offLimits && offLimits.length ? `- Never mention these topics: ${offLimits.join('; ')}.` : ''}
-- One ask, at the end, easy to answer in a line.
+- One ask, at the end, easy to answer. End on that question or ask. Add nothing after it: no closer about how short a reply can be, no "no pressure", no "a line back is plenty".
+- Don't write about the message itself ("I had a plan to send something clever", "I'll skip the pitch", "this isn't a cold message"). Get to them in the first line.
+- Never call the message warm or not cold, and never suggest you know them, unless the sender's notes say you've actually talked.
 - ${SWAP_GUIDE}
 - ${lengthRule}
 - In facts_used, list the numbers of the verified facts each version relies on.
