@@ -17,7 +17,13 @@
   const clean = (s) => (s || '').replace(/\s+/g, ' ').trim();
   const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
   const profileUrl = (a) => { const h = a && a.getAttribute('href'); if (!h || !/\/in\//.test(h)) return ''; try { return new URL(h, location.origin).href.split('?')[0]; } catch { return ''; } };
-  const nameFromLink = (a) => clean((a.querySelector('[aria-hidden="true"]') || a).innerText || a.getAttribute('aria-label') || '').split('\n')[0];
+  // A person's name from a link to their profile. Photo links ("Jane Doe's profile picture") and button-like
+  // links ("Withdraw", "Message") don't count as names.
+  const nameFromLink = (a) => {
+    const raw = clean((a.querySelector('[aria-hidden="true"]') || a).innerText || a.getAttribute('aria-label') || '').split('\n')[0];
+    if (!raw || /(['’]s)? (profile )?(picture|photo)$|^view .*profile|^(withdraw|message|follow|connect|pending|more|see all|manage)$/i.test(raw)) return '';
+    return raw;
+  };
 
   async function save(ev) {
     if (!enabled) return;
@@ -249,14 +255,36 @@
   ];
   // A person's row: the nearest box around their profile link that has the row's text (like "Sent 3 days ago")
   // and no other person in it. LinkedIn's newer pages don't use list items, so don't count on <li>.
+  // LinkedIn links one person several ways (a /in/name link, a /in/ACo... id link, the photo), so "another
+  // person" means a link with a different first name, not just a different address.
+  const firstWord = (s) => clean(s).toLowerCase().split(/[\s,]+/)[0] || '';
+  function otherPersonIn(el, a) {
+    const url = profileUrl(a), me = firstWord(nameFromLink(a));
+    return [...el.querySelectorAll('a[href*="/in/"]')].some((x) => {
+      if (x === a || profileUrl(x) === url) return false;
+      const n = firstWord(nameFromLink(x));
+      return n && me && n !== me;
+    });
+  }
+  // The whole row: the biggest box around this person that has the row's text and nobody else in it.
+  // (The smallest such box can miss the note, which LinkedIn puts in a sibling box.)
   function rowFor(a, rowMatch) {
-    const url = profileUrl(a);
-    for (let el = a.parentElement, i = 0; el && el !== document.body && i < 10; el = el.parentElement, i++) {
-      const others = [...el.querySelectorAll('a[href*="/in/"]')].some((x) => { const u = profileUrl(x); return u && u !== url; });
-      if (others) return null;
-      if (rowMatch.test(el.innerText || '')) return el;
+    let best = null;
+    for (let el = a.parentElement, i = 0; el && el !== document.body && i < 12; el = el.parentElement, i++) {
+      if (otherPersonIn(el, a) || el.matches('main') || (el.innerText || '').length > 1500) break;
+      if (rowMatch.test(el.innerText || '')) best = el;
     }
-    return null;
+    return best;
+  }
+  // For the LinkedIn check: how a profile link's surroundings look as we climb, with no names.
+  function climbOf(a, rowMatch) {
+    const out = [];
+    for (let el = a.parentElement, i = 0; el && el !== document.body && i < 12; el = el.parentElement, i++) {
+      const links = [...el.querySelectorAll('a[href*="/in/"]')];
+      out.push({ tag: el.tagName.toLowerCase(), links: links.length, people: new Set(links.map((x) => firstWord(nameFromLink(x))).filter(Boolean)).size,
+        match: rowMatch.test(el.innerText || ''), chars: (el.innerText || '').length });
+    }
+    return out;
   }
   // The note you wrote shows under the "Sent ... ago" line on the Sent invitations page.
   function noteOf(row, name) {
@@ -273,6 +301,7 @@
       for (const a of document.querySelectorAll('main a[href*="/in/"]')) {
         const url = profileUrl(a), name = nameFromLink(a);
         if (!url || !name || seen.has(url)) continue;
+        if ([...seen.values()].some((x) => x.name === name)) continue; // same person, linked another way
         const row = rowFor(a, rowMatch);
         if (!row) continue;
         const item = { name, url, ago: agoOf(row) };
@@ -319,7 +348,10 @@
       if (debug) {
         const links = [...document.querySelectorAll('main a[href*="/in/"]')];
         const row = links.map((a) => rowFor(a, /sent|today|yesterday|ago|connected/i)).find(Boolean) || (links[0] && links[0].parentElement?.parentElement?.parentElement);
+        const firstMain = links.find((a) => nameFromLink(a));
         record({ kind: 'page', type: page.type, found: items.length, profileLinks: links.length, listItems: document.querySelectorAll('main li').length,
+          climb: firstMain ? climbOf(firstMain, /sent|today|yesterday|ago|connected/i) : null,
+          linkShapes: links.slice(0, 6).map((a) => ({ href: (a.getAttribute('href') || '').replace(/\/in\/[^/?#]+/, '/in/…').replace(/[?#].*/, '').slice(0, 60), hasName: !!nameFromLink(a), aria: redact(a.getAttribute('aria-label') || '') })),
           firstRow: row ? { ...shapeOf(row), text: redact((row.innerText || '').slice(0, 160)) } : null });
       }
       if (!items.length) {
