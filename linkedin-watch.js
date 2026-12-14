@@ -172,16 +172,34 @@
   }
 
   /* ---------- 2. Messages ---------- */
-  const EDITOR = '.msg-form__contenteditable, [contenteditable="true"][role="textbox"]';
+  const EDITOR = '.msg-form__contenteditable, [contenteditable="true"][role="textbox"], [contenteditable="true"][aria-label*="message" i]';
+  // The message box's form. LinkedIn's newer pages scramble class names, so fall back to the nearest
+  // <form> or box that holds a text editor and a Send button.
+  function formOf(el) {
+    const old = el.closest('form.msg-form, .msg-form');
+    if (old) return old;
+    for (let x = el.parentElement, i = 0; x && x !== document.body && i < 8; x = x.parentElement, i++) {
+      if (x.querySelector(EDITOR)) return x;
+    }
+    return null;
+  }
   function conversationOf(el) {
-    return el.closest('.msg-overlay-conversation-bubble, .msg-convo-wrapper, .msg-thread, .scaffold-layout__detail, [class*="msg-overlay-conversation"], main') || document;
+    const old = el.closest('.msg-overlay-conversation-bubble, .msg-convo-wrapper, .msg-thread, .scaffold-layout__detail, [class*="msg-overlay-conversation"]');
+    if (old) return old;
+    // Climb until the box also holds the other person's profile link (the conversation header).
+    for (let x = el.parentElement, i = 0; x && x !== document.body && i < 14; x = x.parentElement, i++) {
+      if (x.querySelector('a[href*="/in/"]') && !x.matches('nav, header.global-nav')) return x;
+    }
+    return document.querySelector('main') || document;
   }
   function recipient(scope) {
     const head = scope.querySelector('.msg-overlay-bubble-header, .msg-thread__link-to-profile, .msg-entity-lockup, header, h2');
     const a = (head && head.querySelector('a[href*="/in/"]')) || scope.querySelector('.msg-thread a[href*="/in/"], header a[href*="/in/"]');
     let name = clean((scope.querySelector('.msg-entity-lockup__entity-title, .msg-overlay-bubble-header__title, h2') || {}).innerText || '');
     if (!name) { const pill = scope.querySelector('.msg-connections-typeahead__recipient-list li, .artdeco-pill'); name = clean(pill && pill.innerText); }
-    return { name: name.split('\n')[0], url: a ? profileUrl(a) : '' };
+    const link = a || [...scope.querySelectorAll('a[href*="/in/"]')].find((x) => nameFromLink(x));
+    if (!name && link) name = nameFromLink(link);
+    return { name: name.split('\n')[0], url: link ? profileUrl(link) : '' };
   }
   function onMessageSend(form) {
     const editor = form.querySelector(EDITOR) || form;
@@ -190,7 +208,7 @@
     const scope = conversationOf(form);
     const { name, url } = recipient(scope);
     if (!name || /linkedin/i.test(name)) return;
-    const prior = scope.querySelectorAll('.msg-s-event-listitem, li.msg-s-message-list__event').length;
+    const prior = scope.querySelectorAll('.msg-s-event-listitem, li.msg-s-message-list__event, [class*="event-listitem"], [data-event-urn]').length;
     const before = text;
     confirmLater(() => (editor.innerText || '').trim() !== before, () => save({ type: 'message', name, url, text, first: prior === 0 }));
   }
@@ -208,15 +226,18 @@
     if (onConnectClick(btn)) { recordClick(btn, 'connect'); return; }
     if (onInviteSend(btn)) { recordClick(btn, 'send-invite'); return; }
     if (debug) recordClick(btn, /send|connect|invite/i.test(buttonLabel(btn) + ' ' + (btn.innerText || '')) ? 'missed?' : 'other');
-    const form = btn.closest('form.msg-form, .msg-form');
+    if (btn.closest('[role="dialog"], [role="alertdialog"], dialog') && !/^\/messaging/.test(location.pathname)) return; // share pop-ups, not messages
+    const form = formOf(btn);
     if (form && (btn.matches('.msg-form__send-button, button[type="submit"]') || /^send$/i.test(buttonLabel(btn)))) onMessageSend(form);
   }, true);
 
   document.addEventListener('keydown', (e) => {
     if (!enabled || e.key !== 'Enter' || e.shiftKey || e.isComposing) return;
     const ed = e.target.closest && e.target.closest(EDITOR);
-    const form = ed && ed.closest('form.msg-form, .msg-form');
-    if (form) onMessageSend(form);
+    if (!ed || ed.closest('[role="dialog"], [role="alertdialog"], dialog')) return;
+    const form = formOf(ed);
+    // Enter sends only when the box has a Send button (comment boxes on posts don't).
+    if (form && [...form.querySelectorAll('button')].some((b) => /^send$/i.test(buttonLabel(b)) || b.matches('.msg-form__send-button'))) onMessageSend(form);
   }, true);
 
   /* ---------- 3. Catch-up pages you open yourself ---------- */
@@ -263,7 +284,22 @@
   }
   function readConversations() {
     const out = [];
-    for (const li of document.querySelectorAll('li.msg-conversation-listitem, li[class*="conversation-listitem"]')) {
+    const items = [...document.querySelectorAll('li.msg-conversation-listitem, li[class*="conversation-listitem"]')];
+    if (!items.length) {
+      // Newer layout: one link per conversation. Its first line is the name, and "You:" marks your own last message.
+      const seen = new Set();
+      for (const a of document.querySelectorAll('a[href*="/messaging/thread/"]')) {
+        const href = (a.getAttribute('href') || '').split('?')[0];
+        if (seen.has(href)) continue; seen.add(href);
+        const box = a.closest('li') || a;
+        const lines = (box.innerText || '').split('\n').map(clean).filter(Boolean);
+        const name = lines[0] || '';
+        if (!name || name.includes(',') || /linkedin/i.test(name)) continue;
+        out.push({ name, fromYou: lines.some((l) => /^you:/i.test(l)) });
+      }
+      return out;
+    }
+    for (const li of items) {
       const name = clean((li.querySelector('.msg-conversation-listitem__participant-names, h3') || {}).innerText || '');
       const snip = clean((li.querySelector('.msg-conversation-card__message-snippet, p') || {}).innerText || '');
       if (!name || name.includes(',')) continue; // skip group chats
