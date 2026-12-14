@@ -320,12 +320,23 @@ function renderResult(r) {
 const onInput = debounce(() => { regrade(); }, 120);
 fields.forEach((f) => $('#' + f).addEventListener('input', () => { onInput(); saveDraft(); }));
 
+// LinkedIn can put its chat inside a frame of its own, so read every frame of the tab and keep the one that has
+// the conversation. Still only reading the page you have open.
+async function readChatAllFrames() {
+  if (!ext.scripting || !ext.tabs) return null;
+  const [tab] = await ext.tabs.query({ active: true, currentWindow: true });
+  if (!tab || !/^https:\/\/www\.linkedin\.com\//.test(tab.url || '')) return null;
+  const res = await ext.scripting.executeScript({ target: { tabId: tab.id, allFrames: true }, func: readChat });
+  const all = (res || []).map((r) => r && r.result).filter(Boolean);
+  return all.filter((r) => r.ok).sort((a, b) => b.convo.length - a.convo.length)[0] || all[0] || null;
+}
 // Quick reply: you're in a LinkedIn chat and they just wrote back. Read the open conversation, set up a
 // reply to exactly what they said, and write versions if an AI is set up. You copy, paste and send yourself.
 $('#replyChat').addEventListener('click', async () => {
   $('#grabInfo').textContent = '';
   let c;
-  try { c = await runOnPage(readChat, []); } catch { c = null; }
+  try { c = await readChatAllFrames(); } catch { c = null; }
+  if (!c || !c.ok) { try { c = await runOnPage(readChat, []); } catch { /* keep the first answer */ } }
   if (!c || !c.ok) { $('#grabInfo').textContent = (c && c.reason) || 'Open the LinkedIn conversation, then try again.'; return; }
   followParent = null; checkinKey = null;
   setChannel('linkedin_msg'); setGoal('reply');

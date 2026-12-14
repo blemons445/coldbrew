@@ -111,9 +111,11 @@ export function absorb(watch, log, events, { now = Date.now(), uid = () => Math.
           Object.assign(entry, { touches, followUps: touches.filter((t) => t.kind === 'follow_up').length, lastTouchAt: at, status: 'sent' });
           changed.updated++;
         }
-      } else if (ev.first) {
+      } else {
+        // Anyone you message shows up in your Log once. A first message is outreach; a message in a conversation
+        // that already had history is logged as a reply. Later messages to them don't add new entries.
         out.unshift({ id: uid(), createdAt: at, sentAt: at, channel: 'linkedin_msg', subject: '', body: (ev.text || '').trim(), name: clean(ev.name), company: '', role: '',
-          profileUrl: normUrl(ev.url), notes: '', variant: '', status: 'sent', goal: 'cold', source: 'browser', needsGrade: true });
+          profileUrl: normUrl(ev.url), notes: '', variant: '', status: 'sent', goal: ev.first ? 'cold' : 'reply', source: 'browser', needsGrade: true });
         changed.added++;
       }
     }

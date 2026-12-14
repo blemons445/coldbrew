@@ -132,3 +132,13 @@ test('an unreadable page is flagged, then cleared once it reads again', () => {
   const b = absorb(a.watch, [], [{ id: '2', type: 'sent-page', at: at(0), items: [{ name: 'A', url: '/in/a', ago: 'Sent today' }] }], { now: NOW, uid });
   assert.equal(weekSummary(b.watch, { now: NOW }).unreadable, null);
 });
+
+test('A message in a conversation that already had history is logged once, as a reply', () => {
+  const a = absorb(emptyWatch(), [], [
+    { id: '1', type: 'message', name: 'Dylan Rock', url: 'https://www.linkedin.com/in/dylan/', text: 'Thanks Dylan, Tuesday works.', first: false, at: at(2) },
+    { id: '2', type: 'message', name: 'Dylan Rock', url: 'https://www.linkedin.com/in/dylan/', text: 'Thanks Dylan, Tuesday works.', first: false, at: at(2) },
+  ], { now: NOW, uid });
+  const mine = a.log.filter((e) => e.name === 'Dylan Rock');
+  assert.equal(mine.length, 1);
+  assert.equal(mine[0].goal, 'reply');
+});
