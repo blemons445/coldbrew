@@ -83,5 +83,11 @@ export function makeSamples(now = Date.now()) {
     [key('Morgan Diaz', 'Contoso')]: { name: 'Morgan Diaz (sample)', company: 'Contoso', demo: true, chat: { at: (() => { const d = new Date(now - 2 * 3600e3); const z = (n) => String(n).padStart(2, '0'); return `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}T${z(d.getHours())}:00`; })() } },
     [key('Casey Brooks', 'Fabrikam')]: { name: 'Casey Brooks (sample)', company: 'Fabrikam', demo: true, cadence: 49, notes: 'Referred me for the spring audit internship. Told me to shadow 20 client calls before my first one.', remember: 'Runs marathons. Training for Austin in February.', touches: [{ at: iso(now - 60 * D), kind: 'checkin' }] },
   };
-  return { log, people };
+  // A recruiter who wrote last and asked a question: shows "Waiting on you" with a Reply button.
+  const threads = {
+    [key('Sam Rivera', 'Umbrella')]: { key: key('Sam Rivera', 'Umbrella'), demo: true, name: 'Sam Rivera (sample)', company: 'Umbrella', url: '', conv: '',
+      lastAt: iso(now - 2 * D), lastFromYou: false, startedByYou: false, theirCount: 2, mineCount: 1, turns: 2,
+      lastTheirsAt: iso(now - 2 * D), lastTheirsBody: 'Thanks for the note! Happy to chat about the summer analyst role. Are you free Thursday afternoon?', lastMineAt: iso(now - 4 * D) },
+  };
+  return { log, people, threads };
 }

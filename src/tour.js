@@ -4,7 +4,7 @@
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 const STOPS = [
-  ['today', 'Today', 'Your to do list: follow-ups that are due, people to check in with, and coffee chats to prep for. The number on the Coldbrew icon matches it.'],
+  ['today', 'Today', 'Who is worth reaching out to, and why. People waiting on your reply come first, then a few ideas. Not worth it hides one until something new happens. The number on the icon is how many people are waiting on you.'],
   ['grade', 'Write', 'Write or paste a message. Quick checks run as you type. Grade my message gives you a score, at most three fixes, and a rewrite. Tap an underlined fact to see where it came from.'],
   ['log', 'Log', "Everything you've sent. One tap marks Replied, Accepted, Chat booked, or No reply. Drop your LinkedIn export here any time."],
   ['network', 'Network', 'Everyone who wrote back. Notes, check-in reminders based on how close you are, and coffee chat prep and debrief.'],

@@ -80,6 +80,11 @@ body.popup .aichip, body.panel .aichip { max-width: 150px; overflow: hidden; tex
 .todo:first-child { border-top: 0; padding-top: 0; }
 .todo .tw { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .todo .tw b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.todo .tquote { font-style: italic; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.todo .tact { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; flex-shrink: 0; }
+.todo .tact a.btn { text-decoration: none; display: inline-block; }
+.tgroup { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 12px 0 4px; font-weight: 800; }
+.tgroup:first-child { margin-top: 0; }
 .newlist { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 3px; }
 @media (min-width: 760px) { body.full #tab-today.on { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 14px; align-items: start; }
 body.full #tab-today .todayline, body.full #nudgeBox { grid-column: 1 / -1; }

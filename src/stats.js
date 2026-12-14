@@ -21,8 +21,12 @@ export const FUNNEL = [[0, 'Contacted'], [1, 'Replied'], [2, 'Call or coffee cha
 
 // Follow-up schedule: first nudge after 3 days, second after 7 more. Then let it go.
 export const FOLLOW_DAYS = [3, 7];
+// Follow-ups only make sense for recent sends. Past this, a no-reply is closed, not a to-do.
+export const FOLLOW_WINDOW_DAYS = 30;
 export function followUpDue(e, now = Date.now()) {
-  if (e.demo || !(e.status === 'sent' || e.status === 'no_reply')) return false;
+  if (e.demo || e.imported || !(e.status === 'sent' || e.status === 'no_reply')) return false;
+  const sent = Date.parse(e.sentAt || '');
+  if (Number.isFinite(sent) && now - sent > FOLLOW_WINDOW_DAYS * 864e5) return false;
   const n = e.followUps || 0;
   if (n >= FOLLOW_DAYS.length) return false;
   const t = Date.parse(e.lastTouchAt || e.sentAt || '');

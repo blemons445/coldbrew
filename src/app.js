@@ -10,6 +10,7 @@ import { ext, isExtension, get, set, getSettings, saveSettings, getLog, saveLog 
 import { makeDemoLog, makeSamples } from './demo.js';
 import { readZip, parseLinkedInExport, dedupeAgainst, updatesFor } from './linkedin.js';
 import { buildNetwork, networkHealth, personKey, CADENCES, MONTHS, CHECKIN_IDEAS } from './network.js';
+import { suggestions } from './suggest.js';
 import { absorb, invitesFromExport, weekSummary, emptyWatch, SENT_PAGE_URL, DEFAULT_WEEKLY_LIMIT } from './watch.js';
 
 const $ = (s, el = document) => el.querySelector(s);
@@ -197,6 +198,8 @@ let goal = 'cold';
 let followParent = null; // id of the log entry we're following up on
 let checkinKey = null;   // person we're checking in with (Network tab)
 let people = {};         // what you've saved about each person: notes, cadence, touches
+let threads = {};        // every 1:1 LinkedIn conversation from your export: whose turn it is, what they last said
+let dismissed = {};      // "Not worth it" on Today, by person, until something new happens
 $('#goal').innerHTML = Object.entries(GOALS).map(([k, g]) => `<option value="${k}">${g.label}</option>`).join('');
 // Goal chips: picked for you from context (a follow-up, a check-in), never locked.
 $('#goalChips').innerHTML = Object.entries(GOALS).map(([k, g]) => `<button type="button" role="radio" data-goal="${k}">${esc(g.label)}</button>`).join('');
@@ -564,23 +567,27 @@ $('#logBtn').addEventListener('click', async () => {
 let prevVisit = null; // when you last opened Coldbrew, for "New since your last visit"
 const wks = (d) => (d < 14 ? `${d} days` : d < 60 ? `${Math.round(d / 7)} weeks` : `${Math.round(d / 30)} months`);
 function todoItems() {
-  const due = log.filter((e) => followUpDue(e)).map((e) => ({
-    kind: 'follow', id: e.id, name: e.name || 'Unknown', company: e.company, age: daysAgo(e.lastTouchAt || e.sentAt),
-    sub: `Follow-up #${(e.followUps || 0) + 1} · sent ${wks(daysAgo(e.lastTouchAt || e.sentAt))} ago`,
-  }));
-  const net = buildNetwork(log, people).filter((p) => p.due || p.recruitDue).map((p) => ({
-    kind: p.recruitDue ? 'recruit' : 'checkin', id: p.key, name: p.name, company: p.company, age: p.since,
-    sub: p.recruitDue ? `Recruiting season at ${p.company || 'their company'}` : `Check in · last talked ${p.since >= 999 ? 'a while' : wks(p.since)} ago`,
-  }));
-  const chats = buildNetwork(log, people).filter(hasChat).map((p) => ({ p, st: chatStage(p) })).filter((x) => x.st).map(({ p, st }) => ({
-    kind: 'chat', id: p.key, name: p.name, company: p.company, age: 0,
-    sub: st === 'prep' ? (p.chat?.at ? `Coffee chat ${new Date(p.chat.at).toLocaleString(undefined, { weekday: 'short', hour: 'numeric', minute: '2-digit' })} · get your questions ready` : 'Coffee chat booked · add the time and your questions')
-      : st === 'debrief' ? 'How did your chat go? Debrief while it\'s fresh' : 'Send your thank-you today',
-  }));
-  // Chats first, then check-ins (relationships you already have), then follow-ups.
-  return [...chats, ...net.filter((x) => !chats.some((c) => c.id === x.id)).sort((a, b) => b.age - a.age), ...due.sort((a, b) => a.age - b.age)];
+  return suggestions({ threads, people, net: buildNetwork(log, people), log, prefs: settings.suggestPrefs || {}, dismissed, chatStage: (p) => hasChat(p) ? chatStage(p) : '' });
 }
+async function noteAct(kind) {
+  const pr = settings.suggestPrefs ||= { skips: {}, acts: {} };
+  (pr.acts ||= {})[kind] = (pr.acts[kind] || 0) + 1; persist();
+}
+const liThreadUrl = (t) => t.conv ? `https://www.linkedin.com/messaging/thread/${encodeURIComponent(t.conv)}/` : t.url ? `https://${t.url.replace(/^https?:\/\//, '')}` : '';
 let todoAll = false;
+document.addEventListener('click', async (e) => {
+  const sk = e.target.closest('[data-skip]');
+  if (sk) {
+    e.preventDefault();
+    dismissed[sk.dataset.skip] = { kind: sk.dataset.skipKind, at: new Date().toISOString() }; await set('dismissed', dismissed);
+    const pr = settings.suggestPrefs ||= { skips: {}, acts: {} };
+    (pr.skips ||= {})[sk.dataset.skipKind] = (pr.skips[sk.dataset.skipKind] || 0) + 1; persist();
+    renderToday(); toast('Got it. Coldbrew will bring them back if something new happens.');
+    return;
+  }
+  const ac = e.target.closest('#todoList [data-act-kind]');
+  if (ac) noteAct(ac.dataset.actKind);
+}, true);
 document.addEventListener('click', (e) => {
   const b = e.target.closest('[data-openperson]'); if (!b) return;
   e.preventDefault(); showTab('network');
@@ -590,19 +597,30 @@ document.addEventListener('click', (e) => {
 function renderToday() {
   const el = $('#todoList'); if (!el || !settings) return;
   const items = todoItems();
-  $('#todayCount').textContent = items.length ? String(items.length) : '';
-  setBadge(items.length);
+  const waiting = items.filter((t) => t.strong);
+  const ideas = items.filter((t) => !t.strong);
+  $('#todayCount').textContent = waiting.length ? String(waiting.length) : '';
+  setBadge(waiting.length);
   const d = new Date();
-  $('#todayDate').textContent = `${d.toLocaleDateString(undefined, { weekday: 'long' })} · ${items.length ? `${items.length} thing${items.length === 1 ? '' : 's'} to do` : 'nothing due'}`;
-  const shown = todoAll ? items : items.slice(0, 6);
+  $('#todayDate').textContent = `${d.toLocaleDateString(undefined, { weekday: 'long' })} · ${waiting.length ? `${waiting.length} waiting on you` : 'nobody waiting on you'}${ideas.length ? ` · ${ideas.length} worth a look` : ''}`;
+  const IDEAS = 5;
+  const shownIdeas = todoAll ? ideas : ideas.slice(0, IDEAS);
   const bar = $('#demoBar');
   if (bar) { bar.classList.toggle('hidden', !hasDemo()); bar.innerHTML = 'You\'re looking at sample data. <a href="#" id="demoBarClear">Clear it</a> when you\'re ready to start.'; const c = $('#demoBarClear'); if (c) c.onclick = async (e) => { e.preventDefault(); await dropDemo(); toast('Sample data cleared'); }; }
-  el.innerHTML = items.length ? shown.map((t) => `
-    <div class="todo">${avatar(t.name, t.company)}
-      <div class="tw"><b>${esc(t.name)}${t.company ? ` <span class="muted">· ${esc(t.company)}</span>` : ''}</b><span class="muted small">${esc(t.sub)}</span></div>
-      ${t.kind === 'chat' ? `<button class="primary sm" type="button" data-openperson="${esc(t.id)}">Open</button>` : `<button class="primary sm" type="button" ${t.kind === 'follow' ? `data-follow="${esc(t.id)}"` : `data-checkin="${esc(t.id)}"${t.kind === 'recruit' ? ' data-recruit="1"' : ''}`}>Write</button>`}
-    </div>`).join('') + (items.length > shown.length ? `<button class="ghost sm" type="button" id="todoMore">Show all ${items.length}</button>` : '')
-    : log.length ? `<div class="empty">Nothing due today. Write someone new on the <a href="#" data-goto="grade">Write</a> tab, or let it steep.</div>`
+  const card = (t) => {
+    const btn = t.action === 'open' ? `<button class="primary sm" type="button" data-openperson="${esc(t.key)}" data-act-kind="chat">Open</button>`
+      : t.action === 'reply' ? (liThreadUrl(t) ? `<a class="btn primary sm" href="${esc(liThreadUrl(t))}" target="_blank" rel="noopener" data-act-kind="${t.kind}">Reply</a>` : `<button class="primary sm" type="button" data-reply="${esc(t.key)}" data-act-kind="${t.kind}">Reply</button>`)
+      : t.action === 'follow' ? `<button class="primary sm" type="button" data-follow="${esc(t.id)}" data-act-kind="follow">Write</button>`
+      : `<button class="primary sm" type="button" data-checkin="${esc(t.key)}"${t.kind === 'recruit' ? ' data-recruit="1"' : ''} data-act-kind="${t.kind}">Write</button>`;
+    return `<div class="todo">${avatar(t.name, t.company)}
+      <div class="tw"><b>${esc(t.name)}${t.company ? ` <span class="muted">· ${esc(t.company)}</span>` : ''}</b><span class="small">${esc(t.reason)}</span>${t.quote ? `<span class="muted small tquote">${esc(t.quote)}</span>` : ''}</div>
+      <div class="tact">${btn}${t.kind === 'chat' ? '' : `<a href="#" class="muted small" data-skip="${esc(t.key)}" data-skip-kind="${t.kind}">Not worth it</a>`}</div>
+    </div>`;
+  };
+  el.innerHTML = items.length ? (waiting.length ? `<h3 class="tgroup">Waiting on you</h3>${waiting.map(card).join('')}` : '')
+      + (ideas.length ? `<h3 class="tgroup">Worth a look</h3>${shownIdeas.map(card).join('')}` : '')
+      + (ideas.length > shownIdeas.length ? `<button class="ghost sm" type="button" id="todoMore">Show ${ideas.length - shownIdeas.length} more ideas</button>` : '')
+    : log.length ? `<div class="empty">Nobody's waiting on you right now. Write someone new on the <a href="#" data-goto="grade">Write</a> tab, or let it steep.</div>`
       : `<div class="empty">Nothing here yet. Write your first message on the <a href="#" data-goto="grade">Write</a> tab, drop your LinkedIn export on the Log tab, or <a href="#" id="tryDemo">look around with sample data</a>.</div>`;
   const m = $('#todoMore'); if (m) m.onclick = () => { todoAll = true; renderToday(); };
   const td = $('#tryDemo'); if (td) td.onclick = (e) => { e.preventDefault(); $('#loadDemo').click(); };
@@ -883,6 +901,21 @@ function startCheckIn(key, recruit) {
   toast(recruit ? 'Mention what you talked about, then ask how new-grad hiring looks' : 'Lead with something real. No ask needed.');
   $('#body').focus();
 }
+// Answer someone who wrote last. Their message goes in the notes so the reply can build on it.
+function startReply(key) {
+  const t = threads[key];
+  if (!t) return startCheckIn(key);
+  followParent = null; checkinKey = null;
+  setChannel('linkedin_msg'); setGoal('checkin');
+  $('#rName').value = t.name || ''; $('#rCompany').value = t.company || ''; $('#rRole').value = t.role || '';
+  $('#rNotes').value = t.lastTheirsBody ? `They wrote: ${t.lastTheirsBody}` : '';
+  $('#rVariant').value = 'reply';
+  $('#subject').value = ''; $('#body').value = '';
+  research = { sources: [], facts: [], work: '' }; renderResearch();
+  showTab('grade'); renderFollowBanner(); renderDue(); regrade(); saveDraft();
+  toast('Answer what they asked first. Then one clear next step.');
+  $('#body').focus();
+}
 function endCheckIn(clear) {
   checkinKey = null;
   if (clear) {
@@ -894,6 +927,8 @@ function endCheckIn(clear) {
 document.addEventListener('click', (e) => {
   const c = e.target.closest('[data-checkin]');
   if (c) { e.preventDefault(); startCheckIn(c.dataset.checkin, !!c.dataset.recruit); }
+  const r = e.target.closest('[data-reply]');
+  if (r) { e.preventDefault(); startReply(r.dataset.reply); }
 });
 
 /* ---------------- Log ---------------- */
@@ -1076,7 +1111,7 @@ async function importLogFile(file) {
 /* ---------------- Undo the last import ---------------- */
 // Every import saves what the log and Network looked like right before it, so one click puts it back.
 async function snapshotBeforeImport(label) {
-  await set('undoImport', { label, at: new Date().toISOString(), log: JSON.parse(JSON.stringify(log)), people: JSON.parse(JSON.stringify(people)), watch: JSON.parse(JSON.stringify(watch)) });
+  await set('undoImport', { label, at: new Date().toISOString(), log: JSON.parse(JSON.stringify(log)), people: JSON.parse(JSON.stringify(people)), watch: JSON.parse(JSON.stringify(watch)), threads: JSON.parse(JSON.stringify(threads)) });
   renderUndo();
 }
 let undoArmed = false;
@@ -1090,8 +1125,9 @@ $('#undoImport').addEventListener('click', async () => {
   undoArmed = false; $('#undoImport').textContent = 'Undo this import';
   const u = await get('undoImport', null); if (!u) return;
   log = u.log; people = u.people; if (u.watch) { watch = u.watch; await set('watch', watch); }
+  if (u.threads) { threads = u.threads; await set('threads', threads); }
   await saveLog(log); await set('people', people); await set('undoImport', null);
-  refreshInsights(); renderLog(); renderDue(); renderUndo(); renderWeek();
+  refreshInsights(); renderLog(); renderDue(); renderUndo(); renderWeek(); renderToday();
   toast('Import undone. Your log is back to how it was before.');
 });
 
@@ -1160,6 +1196,8 @@ async function importLinkedIn() {
       touches: [touch], notes: `From LinkedIn: ${c.messages} messages since ${new Date(c.firstAt).toLocaleDateString()}. Last message: "${c.lastBody}"` };
   }
   log = [...added, ...log].sort((a, b) => (b.sentAt || '').localeCompare(a.sentAt || ''));
+  for (const t of liParsed.threads || []) { const cur = threads[t.key]; if (!cur || (t.lastAt || '') >= (cur.lastAt || '')) threads[t.key] = t; }
+  await set('threads', threads);
   watch = invitesFromExport(watch, liParsed.invites).watch;
   await saveLog(log); await set('people', people); await set('watch', watch); renderWeek();
   $('#liPreview').classList.add('hidden'); liFiles = liParsed = null;
@@ -1217,6 +1255,7 @@ function renderWeek() {
 async function dropDemo() {
   log = log.filter((x) => !x.demo && !x.sample);
   people = Object.fromEntries(Object.entries(people).filter(([, p]) => !p.demo));
+  threads = Object.fromEntries(Object.entries(threads).filter(([, t]) => !t.demo)); await set('threads', threads);
   await saveLog(log); await set('people', people); refreshInsights(); renderToday(); demoButton();
 }
 function refreshInsights() {
@@ -1631,7 +1670,7 @@ const KEY_FIELDS = ['claudeKey', 'openaiKey', 'geminiKey'];
 const stripKeys = (o) => Object.fromEntries(Object.entries(o || {}).filter(([k]) => !KEY_FIELDS.includes(k)));
 const keysOnly = (o) => Object.fromEntries(KEY_FIELDS.map((k) => [k, o[k] || '']));
 // AI keys never go in a backup or export.
-const backupData = () => ({ version: 3, app: 'coldbrew', at: new Date().toISOString(), settings: stripKeys(settings), log, people, faces, watch, wrongClaims });
+const backupData = () => ({ version: 3, app: 'coldbrew', at: new Date().toISOString(), settings: stripKeys(settings), log, people, faces, watch, wrongClaims, threads: Object.fromEntries(Object.entries(threads).filter(([, t]) => !t.demo)), dismissed });
 async function markBackedUp() { settings.lastBackupAt = new Date().toISOString(); await saveSettings(settings); renderBackupLine(); renderToday(); }
 function renderBackupLine() {
   const el = $('#lastBackup'); if (!el) return;
@@ -1699,7 +1738,9 @@ async function restoreText(text) {
   if (data.watch && data.watch.invites) { watch = { ...watch, invites: { ...data.watch.invites, ...watch.invites }, meta: { ...data.watch.meta, ...watch.meta } }; await set('watch', watch); renderWeek(); }
   if (data.faces) { faces = { people: { ...data.faces.people, ...faces.people }, logos: { ...data.faces.logos, ...faces.logos } }; await set('faces', faces); }
   if (data.wrongClaims) { wrongClaims = { ...data.wrongClaims, ...wrongClaims }; await set('wrongClaims', wrongClaims); }
-  await saveLog(log); await persist(); fillSettings(); refreshInsights();
+  if (data.threads) { for (const [k, t] of Object.entries(data.threads)) if (!threads[k] || (t.lastAt || '') > (threads[k].lastAt || '')) threads[k] = t; await set('threads', threads); }
+  if (data.dismissed) { dismissed = { ...data.dismissed, ...dismissed }; await set('dismissed', dismissed); }
+  await saveLog(log); await persist(); fillSettings(); refreshInsights(); renderToday();
   toast(`Restored ${data.log.length} sends`);
 }
 $('#restore').addEventListener('change', async (e) => {
@@ -1727,13 +1768,14 @@ document.addEventListener('drop', async (e) => {
     toast('Drop a Coldbrew backup, a CSV, or your LinkedIn export (.zip)');
   } catch { toast("Couldn't read that file"); }
 });
-function hasDemo() { return log.some((e) => e.demo || e.sample) || Object.values(people).some((p) => p.demo); }
+function hasDemo() { return log.some((e) => e.demo || e.sample) || Object.values(people).some((p) => p.demo) || Object.values(threads).some((t) => t.demo); }
 function demoButton() { const b = $('#loadDemo'); if (b) b.textContent = hasDemo() ? 'Remove demo data' : 'Load demo data'; }
 async function loadDemo() {
   if (hasDemo()) return;
   const smp = makeSamples();
   log = [...smp.log, ...makeDemoLog(), ...log].sort((a, b) => (b.sentAt || '').localeCompare(a.sentAt || ''));
   people = { ...smp.people, ...people }; await set('people', people);
+  threads = { ...smp.threads, ...threads }; await set('threads', threads);
   await saveLog(log); refreshInsights(); demoButton();
 }
 $('#loadDemo').addEventListener('click', async () => {
@@ -1741,6 +1783,7 @@ $('#loadDemo').addEventListener('click', async () => {
   const smp = makeSamples();
   log = [...smp.log, ...makeDemoLog(), ...log].sort((a, b) => (b.sentAt || '').localeCompare(a.sentAt || ''));
   people = { ...smp.people, ...people }; await set('people', people);
+  threads = { ...smp.threads, ...threads }; await set('threads', threads);
   await saveLog(log); refreshInsights(); demoButton(); showTab('today'); toast('Loaded sample people and 200 demo sends. Remove them in Settings › Your data.', 4500);
 });
 let wipeArmed = false;
@@ -1748,6 +1791,7 @@ $('#wipe').addEventListener('click', async () => {
   if (!wipeArmed) { wipeArmed = true; $('#wipe').textContent = 'Click again to delete everything'; setTimeout(() => { wipeArmed = false; $('#wipe').textContent = 'Delete all data'; }, 4000); return; }
   log = []; people = {}; faces = { people: {}, logos: {} }; await set('undoImport', null); renderUndo(); await saveLog(log); await set('people', {}); await set('faces', faces); await set('draft', null); await set('lastAI', null);
   watch = emptyWatch(); await set('watch', watch); await set('liSeen', []); renderWeek();
+  threads = {}; dismissed = {}; await set('threads', {}); await set('dismissed', {});
   wipeArmed = false; $('#wipe').textContent = 'Delete all data';
   refreshInsights(); toast('Everything deleted: sends, Network, photos, LinkedIn counts. Settings kept.');
 });
@@ -1959,6 +2003,8 @@ try { $('#appVersion').textContent = 'v' + ext.runtime.getManifest().version; } 
 (async function boot() {
   settings = migrateSettings(await getSettings());
   wrongClaims = await get('wrongClaims', {}) || {};
+  threads = await get('threads', {}) || {};
+  dismissed = await get('dismissed', {}) || {};
   log = await getLog();
   people = await get('people', {}) || {};
   faces = { people: {}, logos: {}, ...(await get('faces', null) || {}) };

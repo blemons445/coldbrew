@@ -105,6 +105,8 @@ test('follow-up due after 3 days, then 7, then stops', () => {
   assert.equal(followUpDue(sent(20, { followUps: 1, lastTouchAt: new Date(now - 8 * 864e5).toISOString() }), now), true);
   assert.equal(followUpDue(sent(30, { followUps: 2 }), now), false);
   assert.equal(followUpDue(sent(10, { status: 'replied' }), now), false);
+  assert.equal(followUpDue(sent(45), now), false); // too old to chase
+  assert.equal(followUpDue(sent(5, { imported: true }), now), false); // history, not a to-do
 });
 
 test('thank-you notes are not punished for having no ask', () => {
