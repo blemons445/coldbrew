@@ -9,7 +9,8 @@
 // leaves your computer; events go to this browser's extension storage, where the
 // Coldbrew window picks them up. Turn it off in Settings and it stops noticing.
 (() => {
-  if (window.top !== window || window.__coldbrewWatch) return;
+  // Runs in LinkedIn's own frames too: parts of LinkedIn (like its newer messaging) can live in a frame of their own.
+  if (window.__coldbrewWatch) return;
   window.__coldbrewWatch = true;
 
   const api = globalThis.browser ?? globalThis.chrome;
@@ -41,10 +42,26 @@
     root.addEventListener('input', onInput, true);
     return true;
   }
-  function hookNear() { for (const el of document.body ? document.body.querySelectorAll(':scope > *, :scope > * > *') : []) hook(el); }
+  // Find every sealed-off section on the page, and ones nested inside them. A few thousand quick checks, every 2 seconds.
+  function hookNear() {
+    if (!document.body) return;
+    const scan = (r) => { for (const el of r.querySelectorAll('*')) if (!hosts.has(el) && hook(el)) scan(shadowOf(el)); };
+    scan(document);
+    for (const r of [...roots]) scan(r);
+  }
   // Where an event really happened, even inside a chat window's shadow root.
   const realTarget = (e) => { const t = e.target; if (t && hook(t) && e.currentTarget === document) return null; return t; };
   const allRoots = () => [document, ...roots];
+  // For the LinkedIn check: where the page keeps its parts (frames, sealed-off sections), without any names.
+  const framePath = (f) => { try { return new URL(f.getAttribute('src') || 'about:blank', location.href).pathname.replace(/\/[^/]*\d[^/]*/g, '/…').slice(0, 60); } catch { return '?'; } };
+  const layout = () => { hookNear(); return allRoots().map((r) => ({
+    root: r === document ? 'page' : 'shadow',
+    frames: [...r.querySelectorAll('iframe')].slice(0, 6).map(framePath),
+    shadowHosts: [...r.querySelectorAll('*')].filter((e) => shadowOf(e)).length,
+    editors: r.querySelectorAll('[contenteditable="true"]').length,
+    threadLinks: r.querySelectorAll('a[href*="/messaging/thread/"]').length,
+    profileLinks: r.querySelectorAll('a[href*="/in/"]').length,
+  })); };
   const deepAll = (sel) => allRoots().flatMap((r) => [...r.querySelectorAll(sel)]);
 
   async function save(ev) {
@@ -71,7 +88,8 @@
     href: (el.getAttribute('href') || '').replace(/\/in\/[^/?#]+/, '/in/…').replace(/[?#].*/, '').slice(0, 60),
     text: el.children.length > 3 ? '' : redact(el.innerText || ''),
   } : null;
-  const where = () => location.pathname.replace(/\/in\/[^/]+/, '/in/…').replace(/\/thread\/[^/]+/, '/thread/…');
+  const inFrame = window.top !== window;
+  const where = () => (inFrame ? '[frame] ' : '') + location.pathname.replace(/\/in\/[^/]+/, '/in/…').replace(/\/thread\/[^/]+/, '/thread/…');
   async function record(ev) {
     if (!debug) return;
     try {
@@ -399,7 +417,7 @@
         const links = [...document.querySelectorAll('main a[href*="/in/"]')];
         const row = links.map((a) => rowFor(a, /sent|today|yesterday|ago|connected/i)).find(Boolean) || (links[0] && links[0].parentElement?.parentElement?.parentElement);
         const firstMain = links.find((a) => nameFromLink(a));
-        record({ kind: 'page', type: page.type, found: items.length, profileLinks: links.length, shadowRoots: roots.size, threadLinks: deepAll('a[href*="/messaging/thread/"]').length, listItems: document.querySelectorAll('main li').length,
+        record({ kind: 'page', type: page.type, found: items.length, profileLinks: links.length, layout: layout(), shadowRoots: roots.size, threadLinks: deepAll('a[href*="/messaging/thread/"]').length, listItems: document.querySelectorAll('main li').length,
           climb: firstMain ? climbOf(firstMain, /sent|today|yesterday|ago|connected/i) : null,
           linkShapes: links.slice(0, 6).map((a) => ({ href: (a.getAttribute('href') || '').replace(/\/in\/[^/?#]+/, '/in/…').replace(/[?#].*/, '').slice(0, 60), hasName: !!nameFromLink(a), aria: redact(a.getAttribute('aria-label') || '') })),
           firstRow: row ? { ...shapeOf(row), text: redact((row.innerText || '').slice(0, 160)) } : null });
@@ -444,6 +462,6 @@
   setInterval(ping, 60000);
 
   /* ---------- On/off ---------- */
-  api.storage.local.get('settings').then((r) => { const st = (r && r.settings) || {}; enabled = st.watchSends !== false; debug = !!st.liDebug; lastPath = ''; checkPage(); if (debug) record({ kind: 'loaded', on: enabled }); });
-  api.storage.onChanged.addListener((ch) => { if (ch.settings) { const st = ch.settings.newValue || {}; enabled = st.watchSends !== false; const was = debug; debug = !!st.liDebug; lastPath = ''; checkPage(); if (debug && !was) record({ kind: 'started', on: enabled }); } });
+  api.storage.local.get('settings').then((r) => { const st = (r && r.settings) || {}; enabled = st.watchSends !== false; debug = !!st.liDebug; lastPath = ''; checkPage(); if (debug) record({ kind: 'loaded', on: enabled, layout: layout() }); });
+  api.storage.onChanged.addListener((ch) => { if (ch.settings) { const st = ch.settings.newValue || {}; enabled = st.watchSends !== false; const was = debug; debug = !!st.liDebug; lastPath = ''; checkPage(); if (debug && !was) record({ kind: 'started', on: enabled, layout: layout() }); } });
 })();

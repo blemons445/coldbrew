@@ -39,6 +39,6 @@ api.runtime.onInstalled?.addListener(async () => {
   try {
     if (!api.scripting) return;
     const tabs = await api.tabs.query({ url: 'https://www.linkedin.com/*' });
-    for (const t of tabs) api.scripting.executeScript({ target: { tabId: t.id }, files: ['linkedin-watch.js'] }).catch(() => {});
+    for (const t of tabs) api.scripting.executeScript({ target: { tabId: t.id, allFrames: true }, files: ['linkedin-watch.js'] }).catch(() => {});
   } catch { /* no access yet; the next page load picks it up */ }
 });
