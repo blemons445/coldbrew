@@ -185,8 +185,9 @@ export function weekSummary(watch, { limit = DEFAULT_WEEKLY_LIMIT, now = Date.no
   if (lastCatch) sources.push(`Phone catch-up ${ago(lastCatch, now)}`);
   if (meta.lastImportAt) sources.push(`Last import ${ago(meta.lastImportAt, now)}`);
   return {
-    count: n, limit, near: n >= limit * 0.8, over: n >= limit,
-    line: `${n} of about ${limit} connection requests this week`,
+    // LinkedIn doesn't publish a weekly limit and users report sending past 100, so this is a plain count with no target.
+    count: n, limit, near: false, over: false,
+    line: `${n} connection request${n === 1 ? '' : 's'} sent this week`,
     sources: sources.length ? sources.join(' · ') : enabled ? 'Nothing seen yet. Send a request on LinkedIn and it shows up here.' : 'Watching sends is off.',
     needsCatchup, unreadable: meta.unreadable || null,
   };

@@ -90,7 +90,7 @@ test('export requests fill the count and merge with what the browser saw', () =>
 test('labels say where numbers come from and when to catch up', () => {
   const r = absorb(emptyWatch(), [], [{ id: '1', type: 'invite', name: 'A', at: at(0.05) }], { now: NOW, uid });
   const s = weekSummary(r.watch, { limit: 100, now: NOW });
-  assert.equal(s.line, '1 of about 100 connection requests this week');
+  assert.equal(s.line, '1 connection request sent this week');
   assert.match(s.sources, /Seen in your browser · last send 3 min ago/);
   assert.equal(s.needsCatchup, true);
   assert.equal(weekSummary(emptyWatch(), { enabled: false, now: NOW }).sources, 'Watching sends is off.');

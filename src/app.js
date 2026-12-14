@@ -1235,18 +1235,17 @@ function renderWeek() {
   const el = $('#weekBox'); if (!el) return;
   const on = settings.watchSends !== false;
   const w = weekSummary(watch, { limit: settings.weeklyLimit || DEFAULT_WEEKLY_LIMIT, enabled: on });
-  const pct = Math.min(100, Math.round((w.count / w.limit) * 100));
   const report = 'https://github.com/blemons445/coldbrew/issues/new?title=' + encodeURIComponent("Coldbrew couldn't read a LinkedIn page") + '&body=' + encodeURIComponent(`Page: ${w.unreadable?.page || ''}\nVersion: ${$('#appVersion')?.textContent || ''}`);
   el.innerHTML = `
-    <div class="row gap" style="justify-content:space-between;align-items:baseline"><b>${w.line}</b>${w.over ? '<span class="warn small">At LinkedIn\'s limit</span>' : w.near ? '<span class="warn small">Close to LinkedIn\'s limit</span>' : ''}</div>
-    <div class="progress"><i style="width:${pct}%"></i></div>
+    <b>${w.line}</b>
+    <p class="muted small" style="margin:2px 0">LinkedIn doesn't publish a weekly limit, so this is a count, not a target.</p>
     <p class="muted small" style="margin:4px 0">${esc(w.sources)}</p>
     ${w.unreadable ? `<p class="small warn" style="margin:4px 0">Coldbrew couldn't read LinkedIn's ${w.unreadable.page === 'sent-page' ? 'Sent invitations' : w.unreadable.page === 'connections-page' ? 'Connections' : 'Messaging'} page. LinkedIn may have changed it. <a href="${report}" target="_blank" rel="noopener">Report it</a></p>` : ''}
     ${w.needsCatchup ? `<p class="small" style="margin:4px 0">Sent some from your phone? <a href="${SENT_PAGE_URL}" target="_blank" rel="noopener">Open Sent invitations</a> to catch up.</p>` : ''}
     <details class="small"><summary>How this works</summary>
       <p class="muted" style="margin:6px 0">When you click Send on LinkedIn in this browser, Coldbrew notes who it went to, when, and whether you added a note. It works even when this window is closed.</p>
       <p class="muted" style="margin:6px 0">It can't see what you send from your phone or another computer. When you open LinkedIn's Sent invitations, Connections, or Messaging pages yourself, it reads what's on screen and catches up.</p>
-      <p class="muted" style="margin:6px 0">It never clicks, scrolls, or opens pages on its own, and everything stays on this computer. LinkedIn doesn't publish its weekly limit; about 100 is the common figure, and you can change it in Settings.</p>
+      <p class="muted" style="margin:6px 0">It never clicks, scrolls, or opens pages on its own, and everything stays on this computer. LinkedIn doesn't publish a weekly limit. If it ever stops you, it tells you on LinkedIn.</p>
       <p class="muted" style="margin:6px 0">${on ? 'Watching sends is on.' : 'Watching sends is off.'} <a href="#" data-goto="settings">Change in Settings</a></p>
     </details>`;
   if (on && isExtension) Promise.all([liAccess(), get('liPing', null)]).then(([access, p]) => {
@@ -1575,7 +1574,6 @@ function fillSettings() {
   $('#watchSends').checked = settings.watchSends !== false;
   $('#liDebug').checked = !!settings.liDebug; renderLiDebug();
   $('#backupNudge').checked = settings.backupNudge !== false;
-  $('#weeklyLimit').value = String(settings.weeklyLimit || DEFAULT_WEEKLY_LIMIT);
   $$('#styleChecks input').forEach((i) => (i.checked = (settings.styles || ['funny', 'work']).includes(i.value)));
   $('#claudeBudget').value = String(settings.claudeBudget ?? 5);
 }
@@ -1688,7 +1686,6 @@ $('#liDebugCopy').addEventListener('click', async () => {
   toast('Copied. Paste it to whoever is helping you fix it.');
 });
 ext?.storage?.onChanged?.addListener((ch) => { if (ch.liDebug || ch.liPing) renderLiDebug(); });
-$('#weeklyLimit').addEventListener('change', () => { const n = Math.round(+$('#weeklyLimit').value); settings.weeklyLimit = n > 0 ? n : DEFAULT_WEEKLY_LIMIT; $('#weeklyLimit').value = String(settings.weeklyLimit); persist(); renderWeek(); });
 $('#enableSites').addEventListener('click', async () => {
   const ok = await requestOrigins(['https://www.linkedin.com/*', 'https://media.licdn.com/*', 'https://mail.google.com/*']);
   $('#sitesStatus').textContent = ok ? 'On. Reload LinkedIn or Gmail and look for the tab on the right edge.' : 'Not allowed. Try again and click Allow.';

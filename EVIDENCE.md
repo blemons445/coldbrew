@@ -64,7 +64,7 @@ Data doesn't decide these, and that's fine:
 |---|---|---|
 | Layout: people first, Today tab, status button | A, for us | The builder's intuition test: 7 right, 2 close, 1 missed. |
 | Dark by default, Manrope font, the cream-pour button | D | Taste. Test them with a few beta users. |
-| Weekly ceiling of about 100 requests | C | LinkedIn doesn't publish a number. About 100 a week is the common reported figure, so the number can be changed. |
+| Weekly requests shown as a plain count, no limit | B | LinkedIn doesn't publish a limit. The often-quoted 100 a week doesn't hold for everyone (our own tester sent past it with no block), so Coldbrew counts sends and doesn't set a target or warn. |
 
 ---
 
