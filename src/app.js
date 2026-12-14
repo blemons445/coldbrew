@@ -1118,21 +1118,44 @@ async function snapshotBeforeImport(label) {
   await set('undoImport', { label, at: new Date().toISOString(), log: JSON.parse(JSON.stringify(log)), people: JSON.parse(JSON.stringify(people)), watch: JSON.parse(JSON.stringify(watch)), threads: JSON.parse(JSON.stringify(threads)) });
   renderUndo();
 }
-let undoArmed = false;
 async function renderUndo() {
   const u = await get('undoImport', null);
   $('#undoBox').classList.toggle('hidden', !u);
   if (u) $('#undoText').textContent = `Last import: ${u.label}, ${new Date(u.at).toLocaleString()}.`;
 }
+// Undo asks first, in its own box with the safe choice as the main button, so a double-click can't
+// remove anything. It only takes out what the import added; sends Coldbrew saw since then stay.
+function importAdded(u) {
+  const before = new Set((u.log || []).map((e) => e.id));
+  const sends = log.filter((e) => !before.has(e.id) && e.imported);
+  const contacts = Object.keys(people).filter((k) => !(k in (u.people || {})) && !people[k].demo);
+  return { sends, contacts };
+}
 $('#undoImport').addEventListener('click', async () => {
-  if (!undoArmed) { undoArmed = true; $('#undoImport').textContent = 'Click again to undo'; setTimeout(() => { undoArmed = false; $('#undoImport').textContent = 'Undo this import'; }, 4000); return; }
-  undoArmed = false; $('#undoImport').textContent = 'Undo this import';
   const u = await get('undoImport', null); if (!u) return;
-  log = u.log; people = u.people; if (u.watch) { watch = u.watch; await set('watch', watch); }
-  if (u.threads) { threads = u.threads; await set('threads', threads); }
+  const { sends, contacts } = importAdded(u);
+  $('#undoWhat').textContent = `This removes ${sends.length} send${sends.length === 1 ? '' : 's'} and ${contacts.length} contact${contacts.length === 1 ? '' : 's'} that the ${u.label} added. Anything Coldbrew tracked on its own since then stays. To get them back later, import the same file again.`;
+  $('#undoConfirm').classList.remove('hidden'); $('#undoImport').disabled = true;
+  setTimeout(() => $('#undoNo').focus(), 0);
+});
+$('#undoNo').addEventListener('click', () => { $('#undoConfirm').classList.add('hidden'); $('#undoImport').disabled = false; });
+$('#undoYes').addEventListener('click', async () => {
+  $('#undoConfirm').classList.add('hidden'); $('#undoImport').disabled = false;
+  const u = await get('undoImport', null); if (!u) return;
+  const { sends, contacts } = importAdded(u);
+  const drop = new Set(sends.map((e) => e.id));
+  log = log.filter((e) => !drop.has(e.id));
+  for (const k of contacts) delete people[k];
+  if (u.watch) {
+    const keep = new Set(Object.keys(u.watch.invites || {}));
+    watch.invites = Object.fromEntries(Object.entries(watch.invites || {}).filter(([k, v]) => keep.has(k) || v.src !== 'export'));
+    if (u.watch.meta) watch.meta.lastImportAt = u.watch.meta.lastImportAt;
+    await set('watch', watch);
+  }
+  if (u.threads) { threads = Object.fromEntries(Object.entries(threads).filter(([k]) => k in u.threads)); await set('threads', threads); }
   await saveLog(log); await set('people', people); await set('undoImport', null);
   refreshInsights(); renderLog(); renderDue(); renderUndo(); renderWeek(); renderToday();
-  toast('Import undone. Your log is back to how it was before.');
+  toast(`Import undone: removed ${sends.length} sends and ${contacts.length} contacts.`);
 });
 
 /* ---------------- LinkedIn data export ---------------- */

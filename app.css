@@ -467,3 +467,6 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--caramel); }
 #tab-settings.searching .pane.hit::before { content: attr(data-label); }
 
 body.popup .tabs button, body.panel .tabs button { padding: 6px 8px; font-size: 12.5px; }
+
+.warnbox { border: 1px solid var(--bad); margin-top: 10px; }
+.warnbox .row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
