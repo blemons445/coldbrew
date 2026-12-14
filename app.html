@@ -296,7 +296,8 @@
           </div>
           <div class="progress"><i id="spendBar" style="width:0%"></i></div>
           <div class="row gap"><button id="resetSpend" class="ghost sm" type="button">Reset counter</button><span class="muted small">AI calls stop when you hit the cap. Prepaid credit with auto-reload off makes it a hard limit.</span></div>
-          <p class="muted small">Costs shown on buttons are estimates from message length. After each run you see what it actually cost.</p>
+          <p class="muted small">Costs shown on buttons are estimates. After each run you see what it actually cost.</p>
+          <p class="muted small">Why a grade costs about a cent on Claude Sonnet even for a short message: each grade also sends Coldbrew's grading rules (the AI remembers nothing between requests), and most of the cost is the AI writing back a score, fixes and a full rewrite. Writing costs about 5 times more than reading. Haiku costs less than a tenth of a cent per grade; the council asks five times, so it costs several cents.</p>
         </fieldset>
         <div class="sitem" data-k="insights learn reply data feed">
           <label class="check"><input id="useInsights" type="checkbox"> Feed my reply data to the AI so rewrites follow what actually worked for me</label>
