@@ -6,7 +6,7 @@ import { PROVIDERS, KEY_STEPS, LOCAL_APPS, migrateSettings, modelOf, keyOf, pric
 import { BANNED, findBanned } from './banned.js';
 import { startTour } from './tour.js';
 import { parseCSVObjects, toCSV, pick } from './csv.js';
-import { grabFromPage, insertIntoPage, grabResearch, pageContext } from './page.js';
+import { grabFromPage, insertIntoPage, grabResearch, pageContext, readChat } from './page.js';
 import { ext, isExtension, get, set, getSettings, saveSettings, getLog, saveLog } from './storage.js';
 import { makeDemoLog, makeSamples } from './demo.js';
 import { readZip, parseLinkedInExport, dedupeAgainst, updatesFor } from './linkedin.js';
@@ -320,6 +320,27 @@ function renderResult(r) {
 const onInput = debounce(() => { regrade(); }, 120);
 fields.forEach((f) => $('#' + f).addEventListener('input', () => { onInput(); saveDraft(); }));
 
+// Quick reply: you're in a LinkedIn chat and they just wrote back. Read the open conversation, set up a
+// reply to exactly what they said, and write versions if an AI is set up. You copy, paste and send yourself.
+$('#replyChat').addEventListener('click', async () => {
+  $('#grabInfo').textContent = '';
+  let c;
+  try { c = await runOnPage(readChat, []); } catch { c = null; }
+  if (!c || !c.ok) { $('#grabInfo').textContent = (c && c.reason) || 'Open the LinkedIn conversation, then try again.'; return; }
+  followParent = null; checkinKey = null;
+  setChannel('linkedin_msg'); setGoal('reply');
+  if (c.name) $('#rName').value = c.name;
+  $('#rNotes').value = `The conversation so far (most recent at the bottom):\n${c.convo}`;
+  $('#rVariant').value = 'reply';
+  $('#subject').value = ''; $('#body').value = '';
+  research = { sources: [], facts: [], work: '' }; renderResearch();
+  renderFollowBanner(); regrade(); saveDraft();
+  $('#grabInfo').textContent = `Read your chat${c.name ? ` with ${c.name}` : ''}.`;
+  const wv = $('#writeVersionsBtn');
+  if (settings.provider !== 'none' && wv && !wv.disabled) wv.click();
+  else toast('Write your reply below. Answer what they asked first, then one easy next step.');
+});
+
 $('#grab').addEventListener('click', async () => {
   $('#grabInfo').textContent = '';
   try {
@@ -487,6 +508,7 @@ function renderAI(r) {
     try {
       const res = { result: await runOnPage(insertIntoPage, [channel === 'email' ? r.rewrite_subject : '', r.rewrite_body]) };
       const x = res && res.result;
+      if (x && x.linkedin) await copy(r.rewrite_body);
       toast(x && x.ok ? 'Inserted into ' + x.where : (x && x.reason) || 'Could not insert. Copy it instead.');
     } catch { toast("Can't edit this page. Copy it instead."); }
   };
@@ -1883,7 +1905,7 @@ function renderResearch() {
     return `<li class="${usable ? (f.checked ? 'on' : '') : 'bad'}" data-fact-row="${i}"><input type="checkbox" data-fact="${i}" ${f.checked && usable ? 'checked' : ''} ${usable ? '' : 'disabled'} aria-label="Use this fact">
       <div><span class="t">${esc(f.fact)}</span>${tag}${f.quote ? `<q>${esc(f.quote)}</q>` : ''}</div><button class="x" data-rm-fact="${i}" aria-label="Remove fact">×</button></li>`;
   }).join('');
-  $('#writeVersionsBtn').textContent = `Write ${(settings.styles || ['funny', 'work']).length} versions from ${n ? n + ' checked fact' + (n === 1 ? '' : 's') : 'your notes'}`;
+  $('#writeVersionsBtn').textContent = `Write ${stylesFor(settings.styles, ctxNow().work, settings.tone || {}).length} versions from ${n ? n + ' checked fact' + (n === 1 ? '' : 's') : 'your notes'}`;
 }
 const saveResearch = () => { renderResearch(); regrade(); saveDraft(); };
 function addSource(src) {
@@ -2022,6 +2044,7 @@ function renderVersions(r) {
       try {
         const res = { result: await runOnPage(insertIntoPage, [channel === 'email' ? v.subject : '', v.body]) };
         const x = res && res.result;
+        if (x && x.linkedin) await copy(v.body);
         $('#rVariant').value = v.style; saveDraft();
         toast(x && x.ok ? 'Inserted into ' + x.where : (x && x.reason) || 'Could not insert. Copy it instead.');
       } catch { toast("Can't edit this page. Copy it instead."); }
