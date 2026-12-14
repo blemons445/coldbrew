@@ -1843,7 +1843,7 @@ function renderResearch() {
     const usable = f.verified || f.manual;
     const tag = f.manual ? '<span class="tag">you added</span>' : !f.verified ? '<span class="tag warnt">quote not found, skipped</span>'
       : f.hook === 'strong' ? '<span class="tag strong">strong hook</span>' : '';
-    return `<li class="${usable ? '' : 'bad'}"><input type="checkbox" data-fact="${i}" ${f.checked && usable ? 'checked' : ''} ${usable ? '' : 'disabled'} aria-label="Use this fact">
+    return `<li class="${usable ? (f.checked ? 'on' : '') : 'bad'}" data-fact-row="${i}"><input type="checkbox" data-fact="${i}" ${f.checked && usable ? 'checked' : ''} ${usable ? '' : 'disabled'} aria-label="Use this fact">
       <div><span class="t">${esc(f.fact)}</span>${tag}${f.quote ? `<q>${esc(f.quote)}</q>` : ''}</div><button class="x" data-rm-fact="${i}" aria-label="Remove fact">×</button></li>`;
   }).join('');
   $('#writeVersionsBtn').textContent = `Write ${(settings.styles || ['funny', 'work']).length} versions from ${n ? n + ' checked fact' + (n === 1 ? '' : 's') : 'your notes'}`;
@@ -1859,8 +1859,16 @@ $('#researchBox').addEventListener('click', (e) => {
   if (s) { research.sources.splice(+s.dataset.rmSrc, 1); saveResearch(); }
   if (f) { research.facts.splice(+f.dataset.rmFact, 1); saveResearch(); }
 });
+// Tap anywhere on a fact to use it or not, not just the small box.
+$('#factList').addEventListener('click', (e) => {
+  if (e.target.closest('input, button, a')) return;
+  const li = e.target.closest('[data-fact-row]'); const box = li && li.querySelector('input[data-fact]');
+  if (!box || box.disabled) return;
+  box.checked = !box.checked; box.dispatchEvent(new Event('change', { bubbles: true }));
+});
 $('#factList').addEventListener('change', (e) => {
   const i = e.target.dataset.fact; if (i == null) return;
+  e.target.closest('li')?.classList.toggle('on', e.target.checked);
   research.facts[+i].checked = e.target.checked; saveResearch();
 });
 $('#pasteSourceBtn').addEventListener('click', () => { $('#pasteSourceWrap').classList.toggle('hidden'); $('#pasteSource').focus(); });
