@@ -29,7 +29,7 @@ Newest first. Each version has a short store version (paste into the Firefox add
 - Coldbrew reopens on the tab you were last using, in the popup, the side drawer and full screen.
 
 **Fixed**
-- LinkedIn's chat window and redesigned pages: message sends, the Messaging list, and the Sent invitations page are read again.
+- LinkedIn's chat window, its full Messaging page and redesigned pages: message sends, the Messaging list, and the Sent invitations page are read again.
 - Connection requests from profiles and from My Network are each counted once. Notes are saved, and every request shows up in your Log.
 - The weekly count is a plain count. LinkedIn doesn't publish a weekly limit, so Coldbrew doesn't invent one.
 - Write versions failed every time because of a code bug. It works, uses your writing sample, and no longer writes a [placeholder] version when you haven't added a work sample.
