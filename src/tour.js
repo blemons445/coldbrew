@@ -11,8 +11,10 @@ const STOPS = [
   ['settings', 'Settings', 'Your AI, your banned phrases, backups, and Your numbers: what actually gets you replies.'],
 ];
 
-export function startTour({ settings, save, showTab, openPane, providers, onProvider, onDone, wantsDemo, onDemo }) {
+export function startTour({ settings, save, showTab, openPane, providers, onProvider, onDone, wantsDemo, onDemo, onDemoEnd }) {
   let demo = !!wantsDemo;
+  let loadedDemo = false;
+  const clearDemo = async () => { if (loadedDemo && onDemoEnd) { loadedDemo = false; await onDemoEnd(); } };
   const root = document.getElementById('tour');
   const s = settings;
   let step = 0;
@@ -67,7 +69,7 @@ export function startTour({ settings, save, showTab, openPane, providers, onProv
   }
   async function finishSetup() {
     s.onboarded = true; await save(); root.innerHTML = ''; root.classList.add('hidden');
-    if (demo && onDemo) await onDemo();
+    if (demo && onDemo) { await onDemo(); loadedDemo = true; }
     coach(0);
   }
   function coach(i) {
@@ -79,14 +81,16 @@ export function startTour({ settings, save, showTab, openPane, providers, onProv
     el.innerHTML = `<div class="cstep">${i + 1} of ${STOPS.length}</div><b>${name}</b><p>${text}</p>
       <div class="row gap"><a href="#" data-c="end" class="muted small">End tour</a><span style="flex:1"></span>${i ? '<button class="secondary sm" type="button" data-c="back">Back</button>' : ''}<button class="primary sm" type="button" data-c="next">${last ? 'Done' : 'Next'}</button></div>`;
     document.querySelectorAll('header.top [data-tab]').forEach((b) => b.classList.toggle('pulse', b.dataset.tab === tab));
-    el.onclick = (e) => {
+    el.onclick = async (e) => {
       const c = e.target.closest('[data-c]'); if (!c) return;
       e.preventDefault();
       if (c.dataset.c === 'back') return coach(i - 1);
       if (c.dataset.c === 'next' && !last) return coach(i + 1);
       document.querySelectorAll('.pulse').forEach((b) => b.classList.remove('pulse'));
+      const hadDemo = loadedDemo;
+      await clearDemo();
       if (c.dataset.c === 'next' && last) {
-        el.innerHTML = '<div class="steep"><b>Now let it steep.</b><p>Write one message today. Coldbrew handles the remembering.</p></div>';
+        el.innerHTML = `<div class="steep"><b>Now let it steep.</b><p>${hadDemo ? 'The sample people are cleared, so this is all yours now. ' : ''}Write one message today. Coldbrew handles the remembering.</p></div>`;
         setTimeout(() => { el.remove(); showTab('today'); onDone && onDone(); }, 2200);
       } else { el.remove(); showTab('today'); onDone && onDone(); }
     };

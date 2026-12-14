@@ -594,6 +594,8 @@ function renderToday() {
   const d = new Date();
   $('#todayDate').textContent = `${d.toLocaleDateString(undefined, { weekday: 'long' })} · ${items.length ? `${items.length} thing${items.length === 1 ? '' : 's'} to do` : 'nothing due'}`;
   const shown = todoAll ? items : items.slice(0, 6);
+  const bar = $('#demoBar');
+  if (bar) { bar.classList.toggle('hidden', !hasDemo()); bar.innerHTML = 'You\'re looking at sample data. <a href="#" id="demoBarClear">Clear it</a> when you\'re ready to start.'; const c = $('#demoBarClear'); if (c) c.onclick = async (e) => { e.preventDefault(); await dropDemo(); toast('Sample data cleared'); }; }
   el.innerHTML = items.length ? shown.map((t) => `
     <div class="todo">${avatar(t.name, t.company)}
       <div class="tw"><b>${esc(t.name)}${t.company ? ` <span class="muted">· ${esc(t.company)}</span>` : ''}</b><span class="muted small">${esc(t.sub)}</span></div>
@@ -1940,6 +1942,7 @@ function runTour() {
     onDone: () => renderToday(),
     wantsDemo: !log.length,
     onDemo: () => loadDemo(),
+    onDemoEnd: () => dropDemo(),
   });
 }
 $('#replayTour').addEventListener('click', () => runTour());
