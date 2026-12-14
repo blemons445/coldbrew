@@ -36,22 +36,26 @@
 
   function onConnectClick(btn) {
     const label = buttonLabel(btn);
-    const m = label.match(/^Invite (.+?) to connect$/i);
-    if (!m) return false;
+    let m = label.match(/^Invite (.+?) to connect$/i);
+    // Newer profile pages use a plain "Connect" button, or a link to /preload/custom-invite/.
+    const plain = /^connect$/i.test(label) || /custom-invite/i.test(btn.getAttribute('href') || '');
+    if (!m && plain && /^\/in\//.test(location.pathname)) m = [label, clean((document.querySelector('main h1') || {}).innerText || '')];
+    if (!m || !m[1]) return false;
     let url = '';
     const card = btn.closest('li, .entity-result, .artdeco-card, section, div[data-chameleon-result-urn]');
     const a = card && card.querySelector('a[href*="/in/"]');
     if (a) url = profileUrl(a);
     if (!url && /^\/in\//.test(location.pathname)) url = location.href.split('?')[0];
     pendingInvite = { name: m[1], url, t: Date.now() };
+    watchToast();
     return true;
   }
 
   function onInviteSend(btn) {
-    const dialog = btn.closest('[role="dialog"], .artdeco-modal');
+    const dialog = btn.closest('[role="dialog"], [role="alertdialog"], dialog, .artdeco-modal, [class*="send-invite"]');
     if (!dialog) return false;
     const label = buttonLabel(btn);
-    if (!/^send( without a note| now| invitation)?$/i.test(label)) return false;
+    if (!/^send\b/i.test(label)) return false;
     if (!dialog.querySelector('textarea, [id*="invite" i], [class*="invite" i]') && !/invitation|connect/i.test(dialog.innerText || '')) return false;
     const note = clean((dialog.querySelector('textarea#custom-message, textarea[name="message"], textarea') || {}).value || '');
     let { name, url } = pendingInvite && Date.now() - pendingInvite.t < 10 * 60e3 ? pendingInvite : { name: '', url: '' };
@@ -61,9 +65,54 @@
     }
     if (!name) { const strong = dialog.querySelector('strong'); name = clean(strong && strong.innerText); }
     pendingInvite = null;
+    lastInvite = { name, url, t: Date.now() };
     // Only count it once the dialog closes, so a failed or cancelled send isn't counted.
-    confirmLater(() => !document.contains(dialog) || dialog.offsetParent === null, () => save({ type: 'invite', name, url, note }));
+    confirmLater(() => !document.contains(dialog) || dialog.offsetParent === null, () => saveInvite({ name, url, note }));
+    watchToast();
     return true;
+  }
+
+  // One request, counted once, whichever way we noticed it.
+  const counted = new Map();
+  let lastInvite = null;
+  function saveInvite(ev) {
+    const k = (ev.name || ev.url || '').toLowerCase();
+    if (!k) return;
+    const t = counted.get(k);
+    if (t && Date.now() - t < 5 * 60e3) return;
+    counted.set(k, Date.now());
+    save({ type: 'invite', ...ev });
+  }
+
+  // Backup: LinkedIn confirms a sent request with a short message ("Your invitation to Jane Doe was sent").
+  // After you click Connect or Send, watch for it for a few seconds. Only reads what's on screen.
+  let toastObs = null, toastTimer = null;
+  function readToast(node) {
+    const text = clean(node.innerText || node.textContent || '');
+    if (!/invitation/i.test(text) || !/sent/i.test(text)) return;
+    const m = text.match(/invitation to (.+?) (?:was |has been )?sent/i);
+    let name = m ? clean(m[1]) : '', url = '';
+    if (!name && lastInvite && Date.now() - lastInvite.t < 60e3) ({ name, url } = lastInvite);
+    if (!name && pendingInvite) ({ name, url } = pendingInvite);
+    if (!name && /^\/in\//.test(location.pathname)) { name = clean((document.querySelector('main h1') || {}).innerText || ''); url = location.href.split('?')[0]; }
+    if (lastInvite && name && lastInvite.name && name.toLowerCase() === lastInvite.name.toLowerCase()) url ||= lastInvite.url;
+    if (pendingInvite && name && (pendingInvite.name || '').toLowerCase() === name.toLowerCase()) url ||= pendingInvite.url;
+    // Give the click path a moment to save first, since it also has the note.
+    setTimeout(() => saveInvite({ name, url, note: '' }), 1500);
+  }
+  function watchToast() {
+    clearTimeout(toastTimer);
+    if (!toastObs) {
+      toastObs = new MutationObserver((muts) => {
+        for (const mu of muts) for (const n of mu.addedNodes) {
+          if (n.nodeType !== 1) continue;
+          const hit = n.matches('[role="alert"], [class*="toast"]') ? n : n.querySelector && n.querySelector('[role="alert"], [class*="toast"]');
+          if (hit) readToast(hit);
+        }
+      });
+      toastObs.observe(document.body, { childList: true, subtree: true });
+    }
+    toastTimer = setTimeout(() => { if (toastObs) { toastObs.disconnect(); toastObs = null; } }, 12000);
   }
 
   /* ---------- 2. Messages ---------- */
@@ -98,7 +147,7 @@
 
   document.addEventListener('click', (e) => {
     if (!enabled) return;
-    const btn = e.target.closest && e.target.closest('button, [role="button"], div[aria-label]');
+    const btn = e.target.closest && e.target.closest('button, [role="button"], div[aria-label], a[href*="custom-invite"]');
     if (!btn) return;
     if (onConnectClick(btn)) return;
     if (onInviteSend(btn)) return;
