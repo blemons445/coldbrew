@@ -35,7 +35,8 @@
   let debug = false;
   const redact = (t) => clean(t).slice(0, 120)
     .replace(/[\w.+-]+@[\w-]+\.[\w.]+/g, '[email]')
-    .replace(/\b[A-Z][\w'’-]+(?:,? [A-Z][\w'’.-]+)+/g, '[Name]');
+    .replace(/\b[A-Z][\w'’-]+(?:,? [A-Z][\w'’.-]+)+/g, '[Name]')
+    .replace(/\b[A-Z][\w'’-]+(?= (?:and \d+ others? )?mutual)/g, '[Name]');
   const shapeOf = (el) => el ? {
     tag: el.tagName.toLowerCase(), role: el.getAttribute('role') || '', aria: redact(el.getAttribute('aria-label') || ''),
     cls: (el.className && typeof el.className === 'string' ? el.className.split(/\s+/).filter(Boolean).slice(0, 4).join(' ') : ''),
@@ -70,14 +71,22 @@
     // Newer profile pages use a plain "Connect" button, or a link to /preload/custom-invite/.
     const plain = /^connect$/i.test(label) || /custom-invite/i.test(btn.getAttribute('href') || '');
     if (!m && plain && /^\/in\//.test(location.pathname)) m = [label, clean((document.querySelector('main h1') || {}).innerText || '')];
-    if (!m || !m[1]) return false;
-    let url = '';
-    const card = btn.closest('li, .entity-result, .artdeco-card, section, div[data-chameleon-result-urn]');
+    const card = btn.closest('li, [role="listitem"], .entity-result, .artdeco-card, section, div[data-chameleon-result-urn]');
     const a = card && card.querySelector('a[href*="/in/"]');
-    if (a) url = profileUrl(a);
+    // A plain "Connect" on a card (My Network, search): the person is the card's profile link.
+    if (!m && plain && a) m = [label, nameFromLink(a)];
+    if (!m || !m[1]) return false;
+    let url = a ? profileUrl(a) : '';
     if (!url && /^\/in\//.test(location.pathname)) url = location.href.split('?')[0];
-    pendingInvite = { name: m[1], url, t: Date.now() };
+    const inv = pendingInvite = { name: m[1], url, t: Date.now() };
     watchToast();
+    // On My Network and search cards, Connect often sends right away with no dialog.
+    // Count it once the button turns into Pending (or the card goes away) and no note dialog opened.
+    const openDialog = () => document.querySelector('[role="dialog"], [role="alertdialog"], dialog[open], .artdeco-modal');
+    confirmLater(
+      () => !openDialog() && (!document.contains(btn) || /pending|withdraw|invitation sent/i.test(buttonLabel(btn))),
+      () => { if (pendingInvite === inv) { pendingInvite = null; lastInvite = { ...inv, t: Date.now() }; saveInvite({ name: inv.name, url: inv.url, note: '' }); } },
+      8);
     return true;
   }
 
@@ -106,11 +115,10 @@
   const counted = new Map();
   let lastInvite = null;
   function saveInvite(ev) {
-    const k = (ev.name || ev.url || '').toLowerCase();
-    if (!k) return;
-    const t = counted.get(k);
-    if (t && Date.now() - t < 5 * 60e3) return;
-    counted.set(k, Date.now());
+    const keys = [ev.name, ev.url].filter(Boolean).map((x) => x.toLowerCase());
+    if (!keys.length) return;
+    if (keys.some((k) => Date.now() - (counted.get(k) || 0) < 5 * 60e3)) return;
+    keys.forEach((k) => counted.set(k, Date.now()));
     save({ type: 'invite', ...ev });
   }
 
@@ -119,12 +127,16 @@
   let toastObs = null, toastTimer = null;
   function readToast(node) {
     const text = clean(node.innerText || node.textContent || '');
-    record({ kind: 'toast', text: redact(text), shape: shapeOf(node) });
+    const hide = (t) => redact(t).replace(/(invitation (?:sent )?to )[^.]+/i, '$1[Name]');
+    record({ kind: 'toast', text: hide(text), shape: { ...shapeOf(node), text: hide(node.innerText || '') } });
     if (!/invitation/i.test(text) || !/sent/i.test(text)) return;
-    const m = text.match(/invitation to (.+?) (?:was |has been )?sent/i);
+    // LinkedIn has said both "Your invitation to Jane Doe was sent" and "Invitation sent to Jane."
+    const m = text.match(/invitation to (.+?) (?:was |has been )?sent/i) || text.match(/invitation sent to (.+?)\.?$/i);
     let name = m ? clean(m[1]) : '', url = '';
-    if (!name && lastInvite && Date.now() - lastInvite.t < 60e3) ({ name, url } = lastInvite);
-    if (!name && pendingInvite) ({ name, url } = pendingInvite);
+    // The toast often has only a first name. If it's the person you just sent to, use their full name and link.
+    const same = (x) => x && x.name && name && x.name.toLowerCase().startsWith(name.toLowerCase());
+    if (lastInvite && Date.now() - lastInvite.t < 60e3 && (!name || same(lastInvite))) ({ name, url } = lastInvite);
+    else if (pendingInvite && (!name || same(pendingInvite))) ({ name, url } = pendingInvite);
     if (!name && /^\/in\//.test(location.pathname)) { name = clean((document.querySelector('main h1') || {}).innerText || ''); url = location.href.split('?')[0]; }
     if (lastInvite && name && lastInvite.name && name.toLowerCase() === lastInvite.name.toLowerCase()) url ||= lastInvite.url;
     if (pendingInvite && name && (pendingInvite.name || '').toLowerCase() === name.toLowerCase()) url ||= pendingInvite.url;
@@ -178,7 +190,7 @@
 
   document.addEventListener('click', (e) => {
     if (!enabled) return;
-    const btn = e.target.closest && e.target.closest('button, [role="button"], div[aria-label], a[href*="custom-invite"]');
+    const btn = e.target.closest && e.target.closest('button, [role="button"], div[aria-label], a[href*="custom-invite"], a[aria-label$="to connect" i]');
     if (!btn) { if (debug) recordClick(e.target, 'none'); return; }
     if (onConnectClick(btn)) { recordClick(btn, 'connect'); return; }
     if (onInviteSend(btn)) { recordClick(btn, 'send-invite'); return; }
@@ -266,6 +278,16 @@
   }
   setInterval(checkPage, 1000);
   checkPage();
+
+  // A small sign of life, so Coldbrew can tell you whether it is actually running on LinkedIn.
+  let lastPing = 0;
+  function ping() {
+    if (Date.now() - lastPing < 60000) return;
+    lastPing = Date.now();
+    api.storage.local.set({ liPing: { at: new Date().toISOString(), page: where() } }).catch?.(() => {});
+  }
+  ping();
+  setInterval(ping, 60000);
 
   /* ---------- On/off ---------- */
   api.storage.local.get('settings').then((r) => { const st = (r && r.settings) || {}; enabled = st.watchSends !== false; debug = !!st.liDebug; lastPath = ''; checkPage(); if (debug) record({ kind: 'loaded', on: enabled }); });

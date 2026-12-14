@@ -1249,6 +1249,10 @@ function renderWeek() {
       <p class="muted" style="margin:6px 0">It never clicks, scrolls, or opens pages on its own, and everything stays on this computer. LinkedIn doesn't publish its weekly limit; about 100 is the common figure, and you can change it in Settings.</p>
       <p class="muted" style="margin:6px 0">${on ? 'Watching sends is on.' : 'Watching sends is off.'} <a href="#" data-goto="settings">Change in Settings</a></p>
     </details>`;
+  if (on && isExtension) Promise.all([liAccess(), get('liPing', null)]).then(([access, p]) => {
+    if (access && p) return;
+    el.insertAdjacentHTML('afterbegin', `<p class="small warn" style="margin:0 0 6px">${access ? "Coldbrew hasn't run on LinkedIn yet, so this count can't move. Reload your LinkedIn tab." : "Coldbrew isn't allowed on LinkedIn in this browser, so this count can't move."} <a href="#" data-goto="settings">Fix it in Settings</a></p>`);
+  });
 }
 
 /* ---------------- Insights ---------------- */
@@ -1655,9 +1659,21 @@ $('#autoFacts').addEventListener('change', () => { settings.autoFacts = $('#auto
 $('#savePhotos').addEventListener('change', () => { settings.savePhotos = $('#savePhotos').checked; persist(); });
 $('#showTab').addEventListener('change', () => { settings.showTab = $('#showTab').checked; persist(); });
 $('#watchSends').addEventListener('change', () => { settings.watchSends = $('#watchSends').checked; persist(); renderWeek(); });
+async function liAccess() {
+  if (!isExtension || !ext.permissions?.contains) return true;
+  try { return await ext.permissions.contains({ origins: ['https://www.linkedin.com/*'] }); } catch { return true; }
+}
 async function renderLiDebug() {
   const list = await get('liDebug', []) || [];
   $('#liDebugCount').textContent = list.length ? `${list.length} thing${list.length === 1 ? '' : 's'} recorded` : settings.liDebug ? 'Recording. Go send one on LinkedIn.' : '';
+  const box = $('#liStatus'); if (!box || !isExtension) return;
+  const access = await liAccess();
+  const p = await get('liPing', null);
+  const mins = p ? Math.round((Date.now() - new Date(p.at)) / 60000) : null;
+  if (!access) box.innerHTML = '<span class="warn">Coldbrew isn\'t allowed on LinkedIn in this browser, so it can\'t see your sends.</span> <button id="liGrant" class="secondary sm" type="button">Allow on LinkedIn</button>';
+  else if (!p) box.innerHTML = '<span class="warn">Coldbrew hasn\'t run on LinkedIn yet.</span> Reload any LinkedIn tab you have open, then check back here.';
+  else box.textContent = `Running on LinkedIn. Last seen ${mins < 1 ? 'just now' : mins < 60 ? `${mins} min ago` : mins < 2880 ? `${Math.round(mins / 60)} hours ago` : `${Math.round(mins / 1440)} days ago`}.`;
+  $('#liGrant')?.addEventListener('click', async () => { if (await requestOrigins(['https://www.linkedin.com/*'])) toast('Allowed. Reload your LinkedIn tab.'); renderLiDebug(); });
 }
 $('#liDebug').addEventListener('change', () => { settings.liDebug = $('#liDebug').checked; persist(); renderLiDebug(); });
 $('#liDebugClear').addEventListener('click', async () => { await set('liDebug', []); renderLiDebug(); });
@@ -1666,12 +1682,12 @@ $('#liDebugCopy').addEventListener('click', async () => {
   const seen = (await get('liSeen', []) || []).slice(-20).map((e) => ({ at: e.at, type: e.type, hasName: !!e.name, hasUrl: !!e.url, hasNote: !!e.note, items: e.items ? e.items.length : undefined }));
   let version = 'web'; try { version = ext.runtime.getManifest().version; } catch {}
   const week = (() => { try { return weekSummary(watch, { limit: settings.weeklyLimit || DEFAULT_WEEKLY_LIMIT }); } catch { return null; } })();
-  const report = { coldbrewLinkedInCheck: 1, version, browser: (navigator.userAgent.match(/(Firefox|Edg|Brave|Chrome)\/[\d.]+/) || [''])[0], watchSends: settings.watchSends !== false,
+  const report = { coldbrewLinkedInCheck: 1, version, browser: (navigator.userAgent.match(/(Firefox|Edg|Brave|Chrome)\/[\d.]+/) || [''])[0], watchSends: settings.watchSends !== false, linkedInAccess: await liAccess(), lastSeenOnLinkedIn: await get('liPing', null),
     week: week ? { count: week.count, limit: week.limit, sources: week.sources, unreadable: week.unreadable } : null, invitesTracked: Object.keys(watch.invites || {}).length, recentEvents: seen, recorded: list };
   await navigator.clipboard.writeText(JSON.stringify(report, null, 1));
   toast('Copied. Paste it to whoever is helping you fix it.');
 });
-ext?.storage?.onChanged?.addListener((ch) => { if (ch.liDebug) renderLiDebug(); });
+ext?.storage?.onChanged?.addListener((ch) => { if (ch.liDebug || ch.liPing) renderLiDebug(); });
 $('#weeklyLimit').addEventListener('change', () => { const n = Math.round(+$('#weeklyLimit').value); settings.weeklyLimit = n > 0 ? n : DEFAULT_WEEKLY_LIMIT; $('#weeklyLimit').value = String(settings.weeklyLimit); persist(); renderWeek(); });
 $('#enableSites').addEventListener('click', async () => {
   const ok = await requestOrigins(['https://www.linkedin.com/*', 'https://media.licdn.com/*', 'https://mail.google.com/*']);
