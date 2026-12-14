@@ -1,3 +1,4 @@
+import { BUILD } from './build.js';
 import { analyze, CHANNELS, GOALS, SWAPS, setCustomGoal } from './grader.js';
 import { computeInsights, predictReply, topFindings, STATUSES, isReply, followUpDue, FOLLOW_DAYS } from './stats.js';
 import { review, council, copyPrompt, summarizeNotes, READY_AT, CLAUDE_MODELS, setSpendHooks, AIError, extractFacts, writeVersions, STYLES, systemPrompt, userPrompt } from './ai.js';
@@ -1685,8 +1686,8 @@ $('#liDebugCopy').addEventListener('click', async () => {
   const seen = (await get('liSeen', []) || []).slice(-20).map((e) => ({ at: e.at, type: e.type, hasName: !!e.name, hasUrl: !!e.url, hasNote: !!e.note, items: e.items ? e.items.length : undefined }));
   let version = 'web'; try { version = ext.runtime.getManifest().version; } catch {}
   const week = (() => { try { return weekSummary(watch, { limit: settings.weeklyLimit || DEFAULT_WEEKLY_LIMIT }); } catch { return null; } })();
-  const report = { coldbrewLinkedInCheck: 1, version, browser: (navigator.userAgent.match(/(Firefox|Edg|Brave|Chrome)\/[\d.]+/) || [''])[0], watchSends: settings.watchSends !== false, linkedInAccess: await liAccess(), lastSeenOnLinkedIn: await get('liPing', null),
-    week: week ? { count: week.count, limit: week.limit, sources: week.sources, unreadable: week.unreadable } : null, invitesTracked: Object.keys(watch.invites || {}).length, recentEvents: seen, recorded: list };
+  const report = { coldbrewLinkedInCheck: 1, version, build: BUILD, browser: (navigator.userAgent.match(/(Firefox|Edg|Brave|Chrome)\/[\d.]+/) || [''])[0], watchSends: settings.watchSends !== false, linkedInAccess: await liAccess(), lastSeenOnLinkedIn: await get('liPing', null),
+    week: week ? { count: week.count, limit: week.limit, sources: week.sources, unreadable: week.unreadable } : null, invitesTracked: Object.keys(watch.invites || {}).length, weekBySource: Object.values(watch.invites || {}).filter((v) => Date.now() - Date.parse(v.sentAt) < 7 * 864e5).reduce((m, v) => ((m[v.src || '?'] = (m[v.src || '?'] || 0) + 1), m), {}), recentEvents: seen, recorded: list };
   await navigator.clipboard.writeText(JSON.stringify(report, null, 1));
   toast('Copied. Paste it to whoever is helping you fix it.');
 });
@@ -2047,7 +2048,7 @@ if (SUPPORT_EMAIL) { $('#mailBtn').href = 'mailto:' + SUPPORT_EMAIL + '?subject=
 
 /* ---------------- Boot ---------------- */
 $('#swapTable').innerHTML = '<tr><th>Swap this</th><th></th><th>For this</th></tr>' + SWAPS.map(([a, b]) => `<tr><td class="from">${esc(a)}</td><td>→</td><td class="to">${esc(b)}</td></tr>`).join('');
-try { $('#appVersion').textContent = 'v' + ext.runtime.getManifest().version; } catch {}
+try { $('#appVersion').textContent = 'v' + ext.runtime.getManifest().version + ' · build ' + BUILD; } catch {}
 (async function boot() {
   settings = migrateSettings(await getSettings());
   wrongClaims = await get('wrongClaims', {}) || {};
