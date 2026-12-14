@@ -1,7 +1,7 @@
 import { analyze, CHANNELS, GOALS, SWAPS, setCustomGoal } from './grader.js';
 import { computeInsights, predictReply, topFindings, STATUSES, isReply, followUpDue, FOLLOW_DAYS } from './stats.js';
 import { review, council, copyPrompt, summarizeNotes, READY_AT, CLAUDE_MODELS, setSpendHooks, AIError, extractFacts, writeVersions, STYLES, systemPrompt, userPrompt } from './ai.js';
-import { PROVIDERS, LOCAL_APPS, migrateSettings, modelOf, keyOf, priceOf, usdOf, tokensOf, setupGap, listModels, testProvider } from './providers.js';
+import { PROVIDERS, KEY_STEPS, LOCAL_APPS, migrateSettings, modelOf, keyOf, priceOf, usdOf, tokensOf, setupGap, listModels, testProvider } from './providers.js';
 import { BANNED, findBanned } from './banned.js';
 import { startTour } from './tour.js';
 import { parseCSVObjects, toCSV, pick } from './csv.js';
@@ -1545,6 +1545,8 @@ function fillProvider() {
     $('#provKey').value = keyOf(settings) || '';
     $('#provKey').placeholder = P.keyHint;
     $('#keyLink').href = P.keyUrl;
+    $('#keySteps').innerHTML = (KEY_STEPS[p] || []).map((s) => `<li>${s}</li>`).join('');
+    $('#keyGuide').open = !keyOf(settings);
   } else {
     $('#localUrl').value = settings.localUrl || LOCAL_APPS[0][2];
     const app = LOCAL_APPS.find(([, , u]) => u === $('#localUrl').value);

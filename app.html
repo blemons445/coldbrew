@@ -237,6 +237,15 @@
       <div class="pane" data-pane="ai" data-label="AI">
         <div class="sitem" data-k="ai provider claude openai chatgpt gemini local ollama lm studio engine">
           <p class="muted small" style="margin-top:0">Pick who grades and rewrites. You use your own key, so you only pay for what you use, and you can set a spending cap. Keys stay in this browser and go only to the provider you pick.</p>
+          <details class="small" id="pickGuide"><summary>Not sure which to pick?</summary>
+            <ul class="steps">
+              <li><b>Just trying it out:</b> Just the grader. It's free and works right away. Copy prompt lets you get an AI grade from any chat you already use.</li>
+              <li><b>Best writing, a few dollars:</b> Claude. You pay per use with credit you add yourself.</li>
+              <li><b>No card yet:</b> Google Gemini has a free tier with daily limits.</li>
+              <li><b>Free and fully private:</b> On this computer, if your computer can run a local model.</li>
+            </ul>
+            <p class="muted">Whichever you pick, your key stays in this browser, is wiped from backups and exports, and goes only to that company.</p>
+          </details>
           <div class="modes" id="providers">
             <label class="mode"><input type="radio" name="provider" value="none"><span><b>Just the grader</b><small>Quick checks as you type. Free, offline. Use Copy prompt to grade in any AI chat.</small></span><em class="free">Free</em></label>
             <label class="mode"><input type="radio" name="provider" value="claude"><span><b>Claude</b><small>Anthropic. Strong at following the rules and keeping your voice.</small></span></label>
@@ -248,7 +257,8 @@
         <fieldset id="provSet" class="sitem" data-k="api key model test price">
           <legend id="provLegend">Claude</legend>
           <div id="keyRow"><label>API key<input id="provKey" type="password" autocomplete="off"></label>
-            <p class="muted small"><a id="keyLink" href="#" target="_blank" rel="noopener">Get a key</a>. It's stored only in this browser and never in backups.</p></div>
+            <p class="muted small"><a id="keyLink" href="#" target="_blank" rel="noopener">Get a key</a>. It's stored only in this browser and never in backups.</p>
+            <details id="keyGuide" class="small"><summary>How to get a key, step by step</summary><ol class="steps" id="keySteps"></ol></details></div>
           <div id="localRow" class="hidden">
             <label>App<select id="localApp"></select></label>
             <label>Server address<input id="localUrl" autocomplete="off"></label>

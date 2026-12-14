@@ -7,6 +7,30 @@
 
 export class AIError extends Error {}
 
+// Step-by-step key setup shown in Settings › AI. Plain steps, no screenshots, so they age well.
+export const KEY_STEPS = {
+  claude: [
+    'Go to <a href="https://console.anthropic.com" target="_blank" rel="noopener">console.anthropic.com</a> and sign in or make an account. This is separate from claude.ai, and a Claude Pro plan doesn\'t cover it.',
+    'Open Billing and add a little credit. A few dollars goes a long way, and Coldbrew shows what each grade cost. Set a monthly limit there too if you want a hard cap.',
+    'Open API keys and click Create key. If it asks where your code runs, pick <b>Somewhere else</b> (Use an API key). Name it Coldbrew.',
+    'Copy the key. It starts with sk-ant- and is only shown once.',
+    'Paste it in the API key box above and click Test. It stays saved here when you close the browser. Keep a copy in a password manager too, in case you reinstall.',
+  ],
+  openai: [
+    'Go to <a href="https://platform.openai.com" target="_blank" rel="noopener">platform.openai.com</a> and sign in. A ChatGPT Plus plan doesn\'t cover this; it\'s billed separately.',
+    'Open Billing and add a little credit. You can set a monthly limit there.',
+    'Open API keys and click Create new secret key. Name it Coldbrew.',
+    'Copy the key. It starts with sk- and is only shown once.',
+    'Paste it in the API key box above, click Load models, pick one, then Test.',
+  ],
+  gemini: [
+    'Go to <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a> and sign in with a Google account.',
+    'Click Create API key and copy it. It starts with AIza.',
+    'Paste it in the API key box above, click Load models, pick one, then Test.',
+    'Google has a free tier with daily limits. On the free tier, Google may use what you send to improve its products, so turn on billing if that matters to you.',
+  ],
+};
+
 export const PROVIDERS = {
   none: { label: 'Just the grader', short: 'No AI' },
   claude: { label: 'Claude', short: 'Claude', host: 'https://api.anthropic.com/*', keyHint: 'sk-ant-...', keyUrl: 'https://console.anthropic.com/settings/keys', priceUrl: 'https://www.anthropic.com/pricing#api' },
