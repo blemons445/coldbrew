@@ -1,0 +1,44 @@
+# Coldbrew patch notes
+
+Newest first. Each version has a short store version (paste into the Firefox add-ons "Release notes" box, or the top of the Chrome Web Store description) and the full list (paste into a GitHub release).
+
+## 2.0.1 (not released yet)
+
+### Short version for the stores
+
+- New: Help me reply. In a LinkedIn chat, one click reads the conversation and writes replies in your tone. You copy, paste and send.
+- New: set your tone once (humor, formality, warmth, directness, length), and every grade and draft follows it.
+- New: Reply to them goal, and the goals now follow the order outreach happens.
+- Fixed: messages sent from LinkedIn's small chat window, and the redesigned Sent invitations and Messaging pages, are tracked again.
+- Fixed: My Network one-click connects are counted, and every connection request shows up in your Log, with its note.
+- Fixed: Write versions works, and now writes in your voice.
+- Safer: undoing an import asks first, and only removes what that import added.
+- Coldbrew never types on LinkedIn. Where it used to insert a draft there, it now copies it for you to paste.
+
+### Everything in this version
+
+**New**
+- Help me reply (Write tab): reads the LinkedIn conversation you have open, sets up a reply, and writes versions if an AI is set up. Coldbrew still never sends.
+- Your tone (Settings › You): five one-tap questions, set once. A pasted writing sample wins where they disagree. Picking no humor drops the Funny version.
+- Goals: Introduce myself, Ask for a coffee chat, I applied there, Ask for a referral, Reply to them, They didn't reply, Thank you after a chat, Catch up, Something else (tell it what you want in your own words).
+- Today suggests people only when there's a reason, and says why. No daily quota, and imported history never becomes a to-do list.
+- A cream dot on the toolbar bean when someone is waiting on you.
+- Step-by-step guides for getting an AI key from each provider.
+- Settings explains why a grade costs about a cent on Claude Sonnet.
+
+**Fixed**
+- LinkedIn's chat window and redesigned pages: message sends, the Messaging list, and the Sent invitations page are read again.
+- Connection requests from profiles and from My Network are each counted once. Notes are saved, and every request shows up in your Log.
+- The weekly count is a plain count. LinkedIn doesn't publish a weekly limit, so Coldbrew doesn't invent one.
+- Write versions failed every time because of a code bug. It works, uses your writing sample, and no longer writes a [placeholder] version when you haven't added a work sample.
+- Coldbrew starts watching LinkedIn tabs that were already open when you install or update it.
+- Sample people from the tour are cleared when the tour ends.
+- Tap anywhere on a research fact to use it.
+
+**Safer**
+- Undo import asks first and removes only what that import added.
+- Coldbrew no longer types into LinkedIn's message box. On LinkedIn, it copies the text so you paste and send it yourself.
+
+## 2.0.0 (Dec 14, 2026)
+
+First store release on Chrome and Firefox.
