@@ -54,3 +54,9 @@ test('prompts carry the protocol, your lists, and the safety line', () => {
   assert.match(u, /why advisory/); assert.match(u, /ran a marathon/);
   assert.doesNotMatch(copyPrompt({ channel: 'email', body: 'b', goal: 'cold' }), /JSON object described/);
 });
+
+test('writing versions builds its prompt without a missing name (caught a real bug)', async () => {
+  const { writeVersions } = await import('../src/ai.js');
+  const err = await writeVersions({ provider: 'none' }, { channel: 'linkedin_note', ctx: { name: 'Sam' }, facts: [{ fact: 'x', quote: '' }], work: '', styles: ['funny', 'work'], about: '', noteLimit: 300, findings: [], current: '', goal: 'cold', previous: null, banned: [], offLimits: [] }).then(() => null, (e) => e);
+  assert.ok(!(err instanceof ReferenceError), err && err.message);
+});

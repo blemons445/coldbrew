@@ -1,7 +1,7 @@
 // AI grading, rewriting and research. Works with any provider in providers.js.
 // The rules come from PROTOCOL.md: Must (fails the message), Should (costs
 // points, with an exact fix), Nice (a tip, no points lost).
-import { CHANNELS, GOALS } from './grader.js';
+import { CHANNELS, GOALS, SWAP_GUIDE } from './grader.js';
 import { BANNED } from './banned.js';
 import { callJSON, AIError, CLAUDE_MODELS, CLAUDE_PRICES, setSpendHooks, testProvider, listModels } from './providers.js';
 

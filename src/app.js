@@ -1927,7 +1927,10 @@ $('#writeVersionsBtn').addEventListener('click', async () => {
   const out = $('#aiOut');
   out.classList.remove('hidden'); out.className = 'card ai';
   out.innerHTML = `<div class="row gap"><span class="spinner"></span><span>Writing ${(settings.styles || ['funny', 'work']).length} versions...</span></div>`;
-  $('#writeVersionsBtn').disabled = true;
+  // The versions show up under the message box, which is usually off screen from here. Take you there.
+  out.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  const btn = $('#writeVersionsBtn'), label = btn.textContent;
+  btn.disabled = true; btn.textContent = 'Writing... they show up below the message box';
   try {
     const c = ctxNow();
     const facts = checkedFacts();
@@ -1940,8 +1943,9 @@ $('#writeVersionsBtn').addEventListener('click', async () => {
     lastVersions = r;
     set('lastVersions', { r, channel });
     renderVersions(r);
-  } catch (e) { out.innerHTML = `<div class="warn">${esc(e.message)}</div>`; }
-  finally { $('#writeVersionsBtn').disabled = false; }
+    out.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  } catch (e) { out.innerHTML = `<div class="warn">${esc(e.message)}</div>`; out.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+  finally { btn.disabled = false; btn.textContent = label; }
 });
 
 function renderVersions(r) {
