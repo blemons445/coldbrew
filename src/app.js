@@ -167,7 +167,7 @@ function showTab(name) {
   if (name === 'insights') renderInsights();
   if (name === 'network') renderNetwork();
   if (isFull) history.replaceState(null, '', '#' + name);
-  else set('lastTab', name);
+  set('lastTab', name); // reopen where you left off, in the popup, the side drawer and full screen
 }
 $$('header.top [data-tab]').forEach((b) => b.addEventListener('click', () => showTab(b.dataset.tab)));
 if (isPanel) {
@@ -2135,7 +2135,8 @@ try { $('#appVersion').textContent = 'v' + ext.runtime.getManifest().version + '
   if (la && la.r && d && la.body === d.body) { lastAI = la.r; renderAI(la.r); }
   prevVisit = await get('lastVisit', null);
   set('lastVisit', new Date().toISOString());
-  const startTab = isFull ? (location.hash.slice(1) || 'today') : isPanel ? 'grade' : 'today';
+  const lastTab = await get('lastTab', null);
+  const startTab = (isFull && location.hash.slice(1)) || lastTab || (isPanel ? 'grade' : 'today');
   showTab(['today', 'grade', 'log', 'network', 'insights', 'settings'].includes(startTab) ? startTab : startTab === 'batch' ? 'log' : 'today');
   if (startTab === 'batch') $('#batchBox').open = true;
   if (isFull && await get('importHint', false)) { set('importHint', false); toast('Opened in a full tab so the file picker works. Click Import again here.', 5000); }

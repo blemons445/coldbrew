@@ -12,6 +12,7 @@ Newest first. Each version has a short store version (paste into the Firefox add
 - Fixed: messages sent from LinkedIn's small chat window, and the redesigned Sent invitations and Messaging pages, are tracked again.
 - Fixed: My Network one-click connects are counted, and every connection request shows up in your Log, with its note.
 - Fixed: Write versions works, and now writes in your voice.
+- Coldbrew reopens on the tab you were last using.
 - Safer: undoing an import asks first, and only removes what that import added.
 - Coldbrew never types on LinkedIn. Where it used to insert a draft there, it now copies it for you to paste.
 
@@ -25,6 +26,7 @@ Newest first. Each version has a short store version (paste into the Firefox add
 - A cream dot on the toolbar bean when someone is waiting on you.
 - Step-by-step guides for getting an AI key from each provider.
 - Settings explains why a grade costs about a cent on Claude Sonnet.
+- Coldbrew reopens on the tab you were last using, in the popup, the side drawer and full screen.
 
 **Fixed**
 - LinkedIn's chat window and redesigned pages: message sends, the Messaging list, and the Sent invitations page are read again.
