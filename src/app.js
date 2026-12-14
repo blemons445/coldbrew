@@ -1,4 +1,4 @@
-import { analyze, CHANNELS, GOALS, SWAPS } from './grader.js';
+import { analyze, CHANNELS, GOALS, SWAPS, setCustomGoal } from './grader.js';
 import { computeInsights, predictReply, topFindings, STATUSES, isReply, followUpDue, FOLLOW_DAYS } from './stats.js';
 import { review, council, copyPrompt, summarizeNotes, READY_AT, CLAUDE_MODELS, setSpendHooks, AIError, extractFacts, writeVersions, STYLES, systemPrompt, userPrompt } from './ai.js';
 import { PROVIDERS, LOCAL_APPS, migrateSettings, modelOf, keyOf, priceOf, usdOf, tokensOf, setupGap, listModels, testProvider } from './providers.js';
@@ -186,7 +186,7 @@ $$('.filebtn').forEach((l) => l.addEventListener('click', (e) => {
 }));
 
 /* ---------------- Grade ---------------- */
-const fields = ['subject', 'body', 'rName', 'rCompany', 'rRole', 'rNotes', 'rVariant', 'learn'];
+const fields = ['subject', 'body', 'rName', 'rCompany', 'rRole', 'rNotes', 'rVariant', 'learn', 'customGoal'];
 let research = { sources: [], facts: [], work: '' };
 const checkedFacts = () => research.facts.filter((f) => f.checked && (f.verified || f.manual));
 const ctxNow = () => ({
@@ -208,11 +208,14 @@ function setGoal(g) {
   goal = GOALS[g] ? g : 'cold';
   $('#goal').value = goal;
   $$('#goalChips button').forEach((b) => { b.classList.toggle('on', b.dataset.goal === goal); b.setAttribute('aria-checked', String(b.dataset.goal === goal)); });
+  $('#customGoalWrap').hidden = goal !== 'custom'; setCustomGoal($('#customGoal').value);
+  if (goal === 'custom' && !$('#customGoal').value) setTimeout(() => $('#customGoal').focus(), 0);
   if (goal !== 'follow_up' && followParent) { followParent = null; renderFollowBanner(); }
   if (goal !== 'checkin' && goal !== 'referral' && checkinKey) { checkinKey = null; renderFollowBanner(); }
   regrade();
 }
 $('#goal').addEventListener('change', () => { setGoal($('#goal').value); saveDraft(); });
+$('#customGoal').addEventListener('input', () => { setCustomGoal($('#customGoal').value); saveDraft(); });
 
 function setChannel(ch) {
   channel = CHANNELS[ch] ? ch : 'email';

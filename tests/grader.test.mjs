@@ -235,3 +235,12 @@ test('LinkedIn dates in all three export formats', () => {
   assert.equal(new Date(parseDate('15 Sep 2026')).toISOString(), '2026-09-15T00:00:00.000Z');
   assert.equal(new Date(parseDate('11/1/26, 4:05 PM')).toISOString(), '2026-11-01T16:05:00.000Z');
 });
+
+test('"Something else" carries the sender\'s own words into the prompt', async () => {
+  const { setCustomGoal, GOALS } = await import('../src/grader.js');
+  const { systemPrompt } = await import('../src/ai.js');
+  setCustomGoal('ask if their team takes summer interns');
+  assert.match(systemPrompt({ channel: 'linkedin_note', goal: 'custom' }), /this message is for: ask if their team takes summer interns/);
+  setCustomGoal('');
+  assert.doesNotMatch(GOALS.custom.guide, /own words/);
+});

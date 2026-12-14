@@ -11,14 +11,21 @@ export const DEFAULT_OPTS = { noteLimit: 300 };
 
 // What the message is for. Each goal changes the grading rules a little and tells the AI what to write.
 export const GOALS = {
-  cold: { label: 'Advice / intro ask', guide: 'First contact. Ask for advice, one answerable question, or a short call. Earn the reply with a specific reason for picking them.' },
-  coffee: { label: 'Coffee chat ask', guide: 'Ask for a 15 to 20 minute virtual coffee chat to learn about their path or team. Say why them specifically. Make yes easy: offer to work around their schedule.' },
-  recruiter: { label: 'Recruiter / application note', guide: 'The sender applied, or is about to apply, to a specific role. Put a face to the application, give one proof point, and ask one question that is easy to answer.' },
-  referral: { label: 'Referral ask (after a chat)', guide: 'They already know the sender from a chat or a reply. Thank them for one specific thing, name the exact role, and make it easy: offer a 2 to 3 sentence blurb they can forward. Give them an easy out.' },
-  thanks: { label: 'Thank-you after a call', guide: 'Sent the same day as the chat, ideally within 3 hours. In order: thank them for their time; one specific detail from their story; one piece of advice that stuck and what the sender will do with it; only if the chat went great and the sender gave a role or link, a polite referral ask that asks permission first, names the exact role, offers to send a short blurb, and gives an easy out; then "I\'ll keep you posted" or "I\'d love to stay connected"; then a sign-off. Use only what the sender wrote in their chat notes.' },
-  checkin: { label: 'Keep warm / check-in', guide: 'They already know the sender. This is a friend keeping in touch, not a networking move. No ask. Lead with something real: how their advice played out, a small win they helped with, something the sender saw that connects to what they talked about, or a genuine question about their life or work (use the relationship notes). Never "just checking in", never a job ask, never a compliment on their post. Short, warm, casual, like a text to someone you like.' },
-  follow_up: { label: 'Follow-up (no reply yet)', guide: 'They have not replied to the previous message. Do not repeat it and never say "just checking in", "bumping this", or "following up on my last email". Add one new thing: a fresh fact about them, a relevant result, or a sharper question. Shorter than the first message. An easy out is fine.' },
+  cold: { label: 'First message', guide: 'First contact. Ask for advice, one answerable question, or a short call. Earn the reply with a specific reason for picking them.' },
+  coffee: { label: 'Ask for a coffee chat', guide: 'Ask for a 15 to 20 minute virtual coffee chat to learn about their path or team. Say why them specifically. Make yes easy: offer to work around their schedule.' },
+  recruiter: { label: 'I applied there', guide: 'The sender applied, or is about to apply, to a specific role. Put a face to the application, give one proof point, and ask one question that is easy to answer.' },
+  referral: { label: 'Ask for a referral', guide: 'They already know the sender from a chat or a reply. Thank them for one specific thing, name the exact role, and make it easy: offer a 2 to 3 sentence blurb they can forward. Give them an easy out.' },
+  thanks: { label: 'Thank you after a chat', guide: 'Sent the same day as the chat, ideally within 3 hours. In order: thank them for their time; one specific detail from their story; one piece of advice that stuck and what the sender will do with it; only if the chat went great and the sender gave a role or link, a polite referral ask that asks permission first, names the exact role, offers to send a short blurb, and gives an easy out; then "I\'ll keep you posted" or "I\'d love to stay connected"; then a sign-off. Use only what the sender wrote in their chat notes.' },
+  checkin: { label: 'Catch up', guide: 'They already know the sender. This is a friend keeping in touch, not a networking move. No ask. Lead with something real: how their advice played out, a small win they helped with, something the sender saw that connects to what they talked about, or a genuine question about their life or work (use the relationship notes). Never "just checking in", never a job ask, never a compliment on their post. Short, warm, casual, like a text to someone you like.' },
+  follow_up: { label: "They didn't reply", guide: 'They have not replied to the previous message. Do not repeat it and never say "just checking in", "bumping this", or "following up on my last email". Add one new thing: a fresh fact about them, a relevant result, or a sharper question. Shorter than the first message. An easy out is fine.' },
+  custom: { label: 'Something else', guide: 'First contact unless the sender says otherwise. Earn the reply with a specific reason for picking them.' },
 };
+const CUSTOM_BASE = GOALS.custom.guide;
+// "Something else": the sender says in their own words what this message is for.
+export function setCustomGoal(text) {
+  const t = String(text || '').replace(/\s+/g, ' ').trim().slice(0, 300);
+  GOALS.custom.guide = t ? `In the sender's own words, this message is for: ${t}. Write for exactly that, and nothing more. ${CUSTOM_BASE}` : CUSTOM_BASE;
+}
 
 const STOP = new Set(('the a an and or but to of in on for with at by from is are was were be been it this that your you ' +
   'i me my we our us as so if not just about have has had do did can could would will what how when who which there their ' +
