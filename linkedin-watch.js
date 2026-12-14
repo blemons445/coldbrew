@@ -29,6 +29,36 @@
     } catch { /* extension was reloaded; nothing to do */ }
   }
 
+  /* ---------- LinkedIn check (only when you turn it on in Settings) ---------- */
+  // Records the shape of what you click and what's on the catch-up pages, so a broken match can be fixed.
+  // Names, emails and profile links are blanked out. It stays in this browser until you copy it.
+  let debug = false;
+  const redact = (t) => clean(t).slice(0, 120)
+    .replace(/[\w.+-]+@[\w-]+\.[\w.]+/g, '[email]')
+    .replace(/\b[A-Z][\w'’-]+(?:,? [A-Z][\w'’.-]+)+/g, '[Name]');
+  const shapeOf = (el) => el ? {
+    tag: el.tagName.toLowerCase(), role: el.getAttribute('role') || '', aria: redact(el.getAttribute('aria-label') || ''),
+    cls: (el.className && typeof el.className === 'string' ? el.className.split(/\s+/).filter(Boolean).slice(0, 4).join(' ') : ''),
+    href: (el.getAttribute('href') || '').replace(/\/in\/[^/?#]+/, '/in/…').replace(/[?#].*/, '').slice(0, 60),
+    text: el.children.length > 3 ? '' : redact(el.innerText || ''),
+  } : null;
+  const where = () => location.pathname.replace(/\/in\/[^/]+/, '/in/…').replace(/\/thread\/[^/]+/, '/thread/…');
+  async function record(ev) {
+    if (!debug) return;
+    try {
+      const r = await api.storage.local.get('liDebug');
+      const list = (r && r.liDebug) || [];
+      list.push({ at: new Date().toISOString(), page: where(), ...ev });
+      await api.storage.local.set({ liDebug: list.slice(-80) });
+    } catch { /* nothing to do */ }
+  }
+  function recordClick(target, matched) {
+    const chain = [];
+    for (let el = target, i = 0; el && el !== document.body && i < 6; el = el.parentElement, i++) chain.push(shapeOf(el));
+    const dlg = target.closest && target.closest('[role="dialog"], [role="alertdialog"], dialog, [aria-modal="true"], .artdeco-modal');
+    record({ kind: 'click', matched, chain, dialog: dlg ? { ...shapeOf(dlg), text: redact((dlg.innerText || '').slice(0, 200)) } : null });
+  }
+
   /* ---------- 1. Connection requests ---------- */
   // Clicking "Connect" tells us who; clicking Send in the dialog that follows is the send.
   let pendingInvite = null;
@@ -89,6 +119,7 @@
   let toastObs = null, toastTimer = null;
   function readToast(node) {
     const text = clean(node.innerText || node.textContent || '');
+    record({ kind: 'toast', text: redact(text), shape: shapeOf(node) });
     if (!/invitation/i.test(text) || !/sent/i.test(text)) return;
     const m = text.match(/invitation to (.+?) (?:was |has been )?sent/i);
     let name = m ? clean(m[1]) : '', url = '';
@@ -148,9 +179,10 @@
   document.addEventListener('click', (e) => {
     if (!enabled) return;
     const btn = e.target.closest && e.target.closest('button, [role="button"], div[aria-label], a[href*="custom-invite"]');
-    if (!btn) return;
-    if (onConnectClick(btn)) return;
-    if (onInviteSend(btn)) return;
+    if (!btn) { if (debug) recordClick(e.target, 'none'); return; }
+    if (onConnectClick(btn)) { recordClick(btn, 'connect'); return; }
+    if (onInviteSend(btn)) { recordClick(btn, 'send-invite'); return; }
+    if (debug) recordClick(btn, /send|connect|invite/i.test(buttonLabel(btn) + ' ' + (btn.innerText || '')) ? 'missed?' : 'other');
     const form = btn.closest('form.msg-form, .msg-form');
     if (form && (btn.matches('.msg-form__send-button, button[type="submit"]') || /^send$/i.test(buttonLabel(btn)))) onMessageSend(form);
   }, true);
@@ -201,6 +233,12 @@
       const page = PAGES.find((p) => p.test());
       if (!page) return;
       const items = page.read();
+      if (debug) {
+        const links = [...document.querySelectorAll('main a[href*="/in/"]')];
+        const row = links[0] && (links[0].closest('li') || links[0].parentElement?.parentElement?.parentElement);
+        record({ kind: 'page', type: page.type, found: items.length, profileLinks: links.length, listItems: document.querySelectorAll('main li').length,
+          firstRow: row ? { ...shapeOf(row), text: redact((row.innerText || '').slice(0, 160)) } : null });
+      }
       if (!items.length) {
         // The page is open but we found nothing: LinkedIn may have changed it. Say so instead of guessing.
         clearTimeout(emptyTimer);
@@ -230,6 +268,6 @@
   checkPage();
 
   /* ---------- On/off ---------- */
-  api.storage.local.get('settings').then((r) => { enabled = ((r && r.settings) || {}).watchSends !== false; lastPath = ''; checkPage(); });
-  api.storage.onChanged.addListener((ch) => { if (ch.settings) { enabled = (ch.settings.newValue || {}).watchSends !== false; lastPath = ''; checkPage(); } });
+  api.storage.local.get('settings').then((r) => { const st = (r && r.settings) || {}; enabled = st.watchSends !== false; debug = !!st.liDebug; lastPath = ''; checkPage(); if (debug) record({ kind: 'loaded', on: enabled }); });
+  api.storage.onChanged.addListener((ch) => { if (ch.settings) { const st = ch.settings.newValue || {}; enabled = st.watchSends !== false; const was = debug; debug = !!st.liDebug; lastPath = ''; checkPage(); if (debug && !was) record({ kind: 'started', on: enabled }); } });
 })();

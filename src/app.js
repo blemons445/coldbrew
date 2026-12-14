@@ -1569,6 +1569,7 @@ function fillSettings() {
   $('#savePhotos').checked = settings.savePhotos !== false;
   $('#showTab').checked = settings.showTab !== false;
   $('#watchSends').checked = settings.watchSends !== false;
+  $('#liDebug').checked = !!settings.liDebug; renderLiDebug();
   $('#backupNudge').checked = settings.backupNudge !== false;
   $('#weeklyLimit').value = String(settings.weeklyLimit || DEFAULT_WEEKLY_LIMIT);
   $$('#styleChecks input').forEach((i) => (i.checked = (settings.styles || ['funny', 'work']).includes(i.value)));
@@ -1654,6 +1655,23 @@ $('#autoFacts').addEventListener('change', () => { settings.autoFacts = $('#auto
 $('#savePhotos').addEventListener('change', () => { settings.savePhotos = $('#savePhotos').checked; persist(); });
 $('#showTab').addEventListener('change', () => { settings.showTab = $('#showTab').checked; persist(); });
 $('#watchSends').addEventListener('change', () => { settings.watchSends = $('#watchSends').checked; persist(); renderWeek(); });
+async function renderLiDebug() {
+  const list = await get('liDebug', []) || [];
+  $('#liDebugCount').textContent = list.length ? `${list.length} thing${list.length === 1 ? '' : 's'} recorded` : settings.liDebug ? 'Recording. Go send one on LinkedIn.' : '';
+}
+$('#liDebug').addEventListener('change', () => { settings.liDebug = $('#liDebug').checked; persist(); renderLiDebug(); });
+$('#liDebugClear').addEventListener('click', async () => { await set('liDebug', []); renderLiDebug(); });
+$('#liDebugCopy').addEventListener('click', async () => {
+  const list = await get('liDebug', []) || [];
+  const seen = (await get('liSeen', []) || []).slice(-20).map((e) => ({ at: e.at, type: e.type, hasName: !!e.name, hasUrl: !!e.url, hasNote: !!e.note, items: e.items ? e.items.length : undefined }));
+  let version = 'web'; try { version = ext.runtime.getManifest().version; } catch {}
+  const week = (() => { try { return weekSummary(watch, { limit: settings.weeklyLimit || DEFAULT_WEEKLY_LIMIT }); } catch { return null; } })();
+  const report = { coldbrewLinkedInCheck: 1, version, browser: (navigator.userAgent.match(/(Firefox|Edg|Brave|Chrome)\/[\d.]+/) || [''])[0], watchSends: settings.watchSends !== false,
+    week: week ? { count: week.count, limit: week.limit, sources: week.sources, unreadable: week.unreadable } : null, invitesTracked: Object.keys(watch.invites || {}).length, recentEvents: seen, recorded: list };
+  await navigator.clipboard.writeText(JSON.stringify(report, null, 1));
+  toast('Copied. Paste it to whoever is helping you fix it.');
+});
+ext?.storage?.onChanged?.addListener((ch) => { if (ch.liDebug) renderLiDebug(); });
 $('#weeklyLimit').addEventListener('change', () => { const n = Math.round(+$('#weeklyLimit').value); settings.weeklyLimit = n > 0 ? n : DEFAULT_WEEKLY_LIMIT; $('#weeklyLimit').value = String(settings.weeklyLimit); persist(); renderWeek(); });
 $('#enableSites').addEventListener('click', async () => {
   const ok = await requestOrigins(['https://www.linkedin.com/*', 'https://media.licdn.com/*', 'https://mail.google.com/*']);

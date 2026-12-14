@@ -215,6 +215,11 @@
         </div>
         <div class="sitem" data-k="watch sends counts weekly up to date linkedin catch up disable">
           <label class="check"><input id="watchSends" type="checkbox"> Keep my counts up to date: notice when I click Send on LinkedIn, and catch up when I open my Sent invitations, Connections, or Messaging pages</label>
+          <details class="lidebug"><summary>LinkedIn check: is Coldbrew seeing your sends?</summary>
+            <p class="muted small">Turn this on, send one connection request on LinkedIn, then open your Sent invitations page. Come back and copy the report. It records the shape of the buttons and pages, with names, emails and profile links blanked out. Nothing is sent anywhere. You paste it where you want.</p>
+            <label class="check"><input id="liDebug" type="checkbox"> Record a LinkedIn check</label>
+            <div class="row gap"><button id="liDebugCopy" class="secondary sm" type="button">Copy report</button><button id="liDebugClear" class="ghost sm" type="button">Clear</button><span id="liDebugCount" class="muted small"></span></div>
+          </details>
           <p class="muted small indent">Coldbrew only notices your own clicks and what's on pages you open. It never clicks, scrolls, or opens pages by itself, and nothing leaves this computer. Turn it off and it stops noticing anything.</p>
         </div>
         <div class="sitem" data-k="weekly connection request limit 100">
