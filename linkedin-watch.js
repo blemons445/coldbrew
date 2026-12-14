@@ -20,7 +20,9 @@
   // A person's name from a link to their profile. Photo links ("Jane Doe's profile picture") and button-like
   // links ("Withdraw", "Message") don't count as names.
   const nameFromLink = (a) => {
-    const raw = clean((a.querySelector('[aria-hidden="true"]') || a).innerText || a.getAttribute('aria-label') || '').split('\n')[0];
+    const hidden = a.querySelector('[aria-hidden="true"]');
+    const raw = [hidden && hidden.innerText, a.innerText, a.getAttribute('aria-label'), a.getAttribute('title'), (a.querySelector('img[alt]') || {}).alt]
+      .map((x) => clean((x || '').split('\n')[0])).find(Boolean) || '';
     if (!raw || /(['’]s)? (profile )?(picture|photo)$|^view .*profile|^(withdraw|message|follow|connect|pending|more|see all|manage)$/i.test(raw)) return '';
     return raw;
   };
@@ -249,8 +251,8 @@
   /* ---------- 3. Catch-up pages you open yourself ---------- */
   // Reads only what's on screen. If you scroll, it reads the new rows too; it never scrolls for you.
   const PAGES = [
-    { type: 'sent-page', test: () => /^\/mynetwork\/invitation-manager\/sent/.test(location.pathname), read: readPeople(/sent|today|yesterday|\d+\s*\w+\s+ago/i, (row) => (row.innerText.match(/(sent\s+)?(today|yesterday|\d+\s+\w+\s+ago)/i) || [''])[0], true) },
-    { type: 'connections-page', test: () => /^\/mynetwork\/invite-connect\/connections/.test(location.pathname), read: readPeople(/connected/i, () => '') },
+    { type: 'sent-page', test: () => /^\/mynetwork\/invitation-manager\/sent/.test(location.pathname), read: readPeople(/sent|today|yesterday|\d+\s*\w+\s+ago/i, (row) => (row.innerText.match(/(sent\s+)?(today|yesterday|\d+\s+\w+\s+ago)/i) || [''])[0], true, /\b\d+\s+(?:second|minute|hour|day|week|month|year)s?\s+ago\b|\bsent (?:today|yesterday)\b/gi) },
+    { type: 'connections-page', test: () => /^\/mynetwork\/invite-connect\/connections/.test(location.pathname), read: readPeople(/connected/i, () => '', false, /\bconnected\b/gi) },
     { type: 'messaging-list', test: () => /^\/messaging/.test(location.pathname), read: readConversations },
   ];
   // A person's row: the nearest box around their profile link that has the row's text (like "Sent 3 days ago")
@@ -295,15 +297,35 @@
     const note = rest.join(' ');
     return note.length >= 15 ? note.slice(0, 1000) : '';
   }
-  function readPeople(rowMatch, agoOf, withNote) {
+  // A row is the biggest box around a profile link that holds exactly one "Sent 3 days ago" (or
+  // "Connected on ...") line. Two of those means the box holds two people. This works even when
+  // LinkedIn's links carry no readable name, which is how the redesigned Sent page is built.
+  function rowByStamp(a, stampRe) {
+    let best = null;
+    for (let el = a.parentElement, i = 0; el && el !== document.body && i < 14; el = el.parentElement, i++) {
+      const text = el.innerText || '';
+      const n = (text.match(stampRe) || []).length;
+      if (n > 1 || el.matches('main') || text.length > 2000) break;
+      if (n === 1) best = el;
+    }
+    return best;
+  }
+  const NOT_A_NAME = /^(sent|withdraw|message|pending|connect|follow|manage|more|see all|\d+\s+\w+\s+ago|today|yesterday|connected.*)$/i;
+  function nameInRow(row) {
+    for (const a of row.querySelectorAll('a[href*="/in/"]')) { const n = nameFromLink(a); if (n) return n; }
+    return (row.innerText || '').split('\n').map(clean).find((l) => l && l.length <= 80 && !NOT_A_NAME.test(l) && !/^sent\b/i.test(l)) || '';
+  }
+  function readPeople(rowMatch, agoOf, withNote, stampRe) {
     return () => {
-      const seen = new Map();
+      const seen = new Map(), rows = new Set();
       for (const a of document.querySelectorAll('main a[href*="/in/"]')) {
-        const url = profileUrl(a), name = nameFromLink(a);
-        if (!url || !name || seen.has(url)) continue;
-        if ([...seen.values()].some((x) => x.name === name)) continue; // same person, linked another way
-        const row = rowFor(a, rowMatch);
-        if (!row) continue;
+        const url = profileUrl(a);
+        if (!url || seen.has(url)) continue;
+        const row = (stampRe && rowByStamp(a, stampRe)) || rowFor(a, rowMatch);
+        if (!row || rows.has(row)) continue; // same person, linked another way
+        const name = nameInRow(row);
+        if (!name) continue;
+        rows.add(row);
         const item = { name, url, ago: agoOf(row) };
         if (withNote) { const n = noteOf(row, name); if (n) item.note = n; }
         seen.set(url, item);
