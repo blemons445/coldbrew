@@ -649,7 +649,7 @@ function renderNew() {
 // script keeps it after this window closes; here we just store the number.
 function setBadge(n) {
   set('badge', n);
-  try { const a = ext.action || ext.browserAction; if (isExtension && a) { a.setBadgeText({ text: n ? String(n) : '' }); a.setBadgeBackgroundColor && a.setBadgeBackgroundColor({ color: '#a8642e' }); } } catch {}
+  // The background script draws it (a dot on the bean, count on hover) when the stored number changes.
 }
 
 /* ---------------- Follow-ups ---------------- */
