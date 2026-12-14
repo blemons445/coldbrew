@@ -60,3 +60,10 @@ test('writing versions builds its prompt without a missing name (caught a real b
   const err = await writeVersions({ provider: 'none' }, { channel: 'linkedin_note', ctx: { name: 'Sam' }, facts: [{ fact: 'x', quote: '' }], work: '', styles: ['funny', 'work'], about: '', noteLimit: 300, findings: [], current: '', goal: 'cold', previous: null, banned: [], offLimits: [] }).then(() => null, (e) => e);
   assert.ok(!(err instanceof ReferenceError), err && err.message);
 });
+
+test('Do the job is swapped for a plain version when there is no work sample', async () => {
+  const { stylesFor } = await import('../src/ai.js');
+  assert.deepEqual(stylesFor(['funny', 'work'], ''), ['funny', 'straight']);
+  assert.deepEqual(stylesFor(['funny', 'work'], 'Three prospects: ...'), ['funny', 'work']);
+  assert.deepEqual(stylesFor(['work'], ''), ['straight']);
+});

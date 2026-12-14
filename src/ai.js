@@ -272,7 +272,15 @@ ${sources.map((s, i) => `<source n="${i + 1}" label="${(s.label || '').replace(/
   return { facts: verifyFacts(facts, sources), engine: used };
 }
 
-export async function writeVersions(settings, { channel, ctx, facts, work, styles, about, noteLimit, findings, current, goal, previous, banned, offLimits }) {
+// "Do the job" needs a real work sample. Without one it can only write a [placeholder], which reads as broken,
+// so it's swapped for a plain version instead.
+export function stylesFor(chosen, work) {
+  const list = (chosen && chosen.length ? chosen : ['straight', 'funny']).filter((k) => STYLES[k]);
+  const out = list.map((k) => (k === 'work' && !(work || '').trim() ? 'straight' : k));
+  return [...new Set(out)].length ? [...new Set(out)] : ['straight'];
+}
+
+export async function writeVersions(settings, { channel, ctx, facts, work, styles, about, noteLimit, findings, current, goal, previous, banned, offLimits, voice }) {
   const ch = CHANNELS[channel]?.label || 'Cold email';
   const lengthRule = channel === 'linkedin_note'
     ? `Each version must be ${noteLimit} characters or fewer including spaces (LinkedIn's hard limit). subject must be "".`
@@ -288,6 +296,7 @@ Hard rules:
 - If there are no verified facts, keep it honest and general ("your team", "your role") rather than inventing specifics.
 - The sender's own credentials come only from ABOUT THE SENDER. Don't invent achievements.
 - Sound like a sharp human: contractions, plain words, no em dashes, no "It's not X, it's Y", no exclamation-point stacking.
+${voice ? `- Match how the sender writes (keep their habits, drop their clichés):\n${voice.slice(0, 1500)}` : ''}
 - ${bannedLine(banned)}
 ${offLimits && offLimits.length ? `- Never mention these topics: ${offLimits.join('; ')}.` : ''}
 - One ask, at the end, easy to answer in a line.

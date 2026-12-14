@@ -1,7 +1,7 @@
 import { BUILD } from './build.js';
 import { analyze, CHANNELS, GOALS, SWAPS, setCustomGoal } from './grader.js';
 import { computeInsights, predictReply, topFindings, STATUSES, isReply, followUpDue, FOLLOW_DAYS } from './stats.js';
-import { review, council, copyPrompt, summarizeNotes, READY_AT, CLAUDE_MODELS, setSpendHooks, AIError, extractFacts, writeVersions, STYLES, systemPrompt, userPrompt } from './ai.js';
+import { review, council, copyPrompt, summarizeNotes, READY_AT, CLAUDE_MODELS, setSpendHooks, AIError, extractFacts, writeVersions, stylesFor, STYLES, systemPrompt, userPrompt } from './ai.js';
 import { PROVIDERS, KEY_STEPS, LOCAL_APPS, migrateSettings, modelOf, keyOf, priceOf, usdOf, tokensOf, setupGap, listModels, testProvider } from './providers.js';
 import { BANNED, findBanned } from './banned.js';
 import { startTour } from './tour.js';
@@ -1960,8 +1960,8 @@ $('#writeVersionsBtn').addEventListener('click', async () => {
     const facts = checkedFacts();
     const noteFacts = c.notes ? [{ fact: c.notes, quote: '' }] : [];
     const r = await writeVersions(settings, {
-      channel, ctx: c, facts: [...facts, ...noteFacts], work: c.work, styles: settings.styles || ['funny', 'work'],
-      about: settings.about, noteLimit: settings.noteLimit, findings: settings.useInsights ? topFindings(insights) : [], current: $('#body').value,
+      channel, ctx: c, facts: [...facts, ...noteFacts], work: c.work, styles: stylesFor(settings.styles, c.work),
+      about: settings.about, voice: settings.voice || '', noteLimit: settings.noteLimit, findings: settings.useInsights ? topFindings(insights) : [], current: $('#body').value,
       goal, previous: parentEntry(), banned: settings.ownBanned || [], offLimits: settings.offLimits || [],
     });
     lastVersions = r;
