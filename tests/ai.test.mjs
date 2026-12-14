@@ -67,3 +67,19 @@ test('Do the job is swapped for a plain version when there is no work sample', a
   assert.deepEqual(stylesFor(['funny', 'work'], 'Three prospects: ...'), ['funny', 'work']);
   assert.deepEqual(stylesFor(['work'], ''), ['straight']);
 });
+
+test('Tone answers become plain instructions, and no humor drops the Funny version', async () => {
+  const { toneLine, stylesFor, systemPrompt } = await import('../src/ai.js');
+  assert.equal(toneLine({}), '');
+  assert.equal(toneLine({ formality: 'mid', length: 'some' }), '');
+  assert.match(toneLine({ humor: 'dry', direct: 'fast' }), /Dry, understated humor.*Get to the point fast/);
+  assert.deepEqual(stylesFor(['funny', 'straight'], '', { humor: 'none' }), ['straight']);
+  assert.match(systemPrompt({ channel: 'linkedin_msg', tone: { warmth: 'calm' } }), /Calm and matter-of-fact/);
+});
+test('Reply to them is a goal and grades a short answer fairly', async () => {
+  const { GOALS, analyze } = await import('../src/grader.js');
+  assert.ok(GOALS.reply);
+  assert.equal(Object.keys(GOALS)[0], 'cold');
+  const r = analyze('Hi Dana, Tuesday at 2 works great. Want me to send a calendar invite?', { channel: 'linkedin_msg', goal: 'reply', ctx: { name: 'Dana Hanson' } });
+  assert.ok(!r.fixes.some((f) => /reason for picking them|cold hook/i.test(f.text)), JSON.stringify(r.fixes));
+});

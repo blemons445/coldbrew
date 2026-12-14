@@ -1,7 +1,7 @@
 import { BUILD } from './build.js';
 import { analyze, CHANNELS, GOALS, SWAPS, setCustomGoal } from './grader.js';
 import { computeInsights, predictReply, topFindings, STATUSES, isReply, followUpDue, FOLLOW_DAYS } from './stats.js';
-import { review, council, copyPrompt, summarizeNotes, READY_AT, CLAUDE_MODELS, setSpendHooks, AIError, extractFacts, writeVersions, stylesFor, STYLES, systemPrompt, userPrompt } from './ai.js';
+import { review, council, copyPrompt, summarizeNotes, READY_AT, CLAUDE_MODELS, setSpendHooks, AIError, extractFacts, writeVersions, stylesFor, TONE_QS, STYLES, systemPrompt, userPrompt } from './ai.js';
 import { PROVIDERS, KEY_STEPS, LOCAL_APPS, migrateSettings, modelOf, keyOf, priceOf, usdOf, tokensOf, setupGap, listModels, testProvider } from './providers.js';
 import { BANNED, findBanned } from './banned.js';
 import { startTour } from './tour.js';
@@ -393,7 +393,7 @@ function aiInput() {
     channel, subject: $('#subject').value, body: $('#body').value,
     ctx: { name: c.name, company: c.company, role: c.role, notes: c.notes, facts: checkedFacts() }, report: lastReport,
     noteLimit: settings.noteLimit, about: settings.about, goal, previous: parentEntry(), learn: $('#learn').value.trim(),
-    banned: settings.ownBanned || [], offLimits: settings.offLimits || [], voice: settings.voice || '',
+    banned: settings.ownBanned || [], offLimits: settings.offLimits || [], voice: settings.voice || '', tone: settings.tone || {},
     wrong: wrongClaims[personNow()] || [],
     findings: settings.useInsights ? topFindings(insights) : [],
   };
@@ -910,7 +910,7 @@ function startReply(key) {
   const t = threads[key];
   if (!t) return startCheckIn(key);
   followParent = null; checkinKey = null;
-  setChannel('linkedin_msg'); setGoal('checkin');
+  setChannel('linkedin_msg'); setGoal('reply');
   $('#rName').value = t.name || ''; $('#rCompany').value = t.company || ''; $('#rRole').value = t.role || '';
   $('#rNotes').value = t.lastTheirsBody ? `They wrote: ${t.lastTheirsBody}` : '';
   $('#rVariant').value = 'reply';
@@ -1590,6 +1590,7 @@ function fillProvider() {
 function fillSettings() {
   fillProvider();
   ['claudeEffort', 'about', 'voice'].forEach((k) => ($('#' + k).value = settings[k] ?? ''));
+  renderTone();
   $('#stage').value = settings.stage || 'student';
   $('#ownBanned').value = (settings.ownBanned || []).join('\n');
   $('#offLimits').value = (settings.offLimits || []).join('\n');
@@ -1627,6 +1628,18 @@ $('#localUrl').addEventListener('input', debounce(() => { settings.localUrl = $(
 ['claudeEffort', 'about', 'voice'].forEach((k) =>
   $('#' + k).addEventListener('input', debounce(() => { settings[k] = $('#' + k).value.trim(); persist(); }, 300)));
 $('#stage').addEventListener('change', () => { settings.stage = $('#stage').value; persist(); });
+// Your tone: set once, used by every grade, rewrite and version.
+function renderTone() {
+  const t = settings.tone || {};
+  $('#toneQs').innerHTML = TONE_QS.map((q) => `<div class="toneq"><span class="small">${esc(q.q)}</span><div class="fchips" role="radiogroup" aria-label="${esc(q.q)}">${q.opts.map(([v, l]) =>
+    `<button type="button" role="radio" class="${t[q.k] === v ? 'on' : ''}" aria-checked="${t[q.k] === v}" data-tq="${q.k}" data-tv="${v}">${esc(l)}</button>`).join('')}</div></div>`).join('');
+}
+$('#toneQs').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-tq]'); if (!b) return;
+  const t = { ...(settings.tone || {}) };
+  if (t[b.dataset.tq] === b.dataset.tv) delete t[b.dataset.tq]; else t[b.dataset.tq] = b.dataset.tv;
+  settings.tone = t; persist(); renderTone();
+});
 $('#ownBanned').addEventListener('input', debounce(() => { settings.ownBanned = lines($('#ownBanned').value); persist(); }, 300));
 $('#offLimits').addEventListener('input', debounce(() => { settings.offLimits = lines($('#offLimits').value); persist(); }, 300));
 $('#noteLimit').addEventListener('change', () => { settings.noteLimit = +$('#noteLimit').value; persist(); });
@@ -1960,8 +1973,8 @@ $('#writeVersionsBtn').addEventListener('click', async () => {
     const facts = checkedFacts();
     const noteFacts = c.notes ? [{ fact: c.notes, quote: '' }] : [];
     const r = await writeVersions(settings, {
-      channel, ctx: c, facts: [...facts, ...noteFacts], work: c.work, styles: stylesFor(settings.styles, c.work),
-      about: settings.about, voice: settings.voice || '', noteLimit: settings.noteLimit, findings: settings.useInsights ? topFindings(insights) : [], current: $('#body').value,
+      channel, ctx: c, facts: [...facts, ...noteFacts], work: c.work, styles: stylesFor(settings.styles, c.work, settings.tone || {}),
+      about: settings.about, voice: settings.voice || '', tone: settings.tone || {}, noteLimit: settings.noteLimit, findings: settings.useInsights ? topFindings(insights) : [], current: $('#body').value,
       goal, previous: parentEntry(), banned: settings.ownBanned || [], offLimits: settings.offLimits || [],
     });
     lastVersions = r;

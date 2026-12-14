@@ -55,7 +55,21 @@ function lengthTip(channel, noteLimit) {
   return 'Nice: 40 to 100 words for a first email. Subject of 2 to 4 words that reads like a coworker wrote it; lowercase is optional.';
 }
 
-export function systemPrompt({ channel, noteLimit, about, goal, banned, offLimits, voice }) {
+// The sender's tone, set once in Settings (or the first-run tour). Each answer becomes a plain instruction.
+// Middle answers add nothing, so someone who skips the questions gets Coldbrew's normal voice.
+export const TONE_QS = [
+  { k: 'humor', q: 'Humor', opts: [['none', 'None, keep it straight', 'No jokes or wordplay.'], ['dry', 'Dry, a little understated', 'Dry, understated humor: at most one light line, never a punchline.'], ['playful', 'Playful, I like a good line', 'Playful: one good line is welcome if it fits naturally.']] },
+  { k: 'formality', q: 'How formal', opts: [['casual', 'Casual, like texting a coworker', 'Casual, like a message to a coworker: contractions, simple words.'], ['mid', 'In between', ''], ['polished', 'Polished and professional', 'Polished and professional, but still plain words, never stiff.']] },
+  { k: 'warmth', q: 'Warmth', opts: [['friendly', 'Friendly and upbeat', 'Friendly and upbeat, without gushing.'], ['calm', 'Calm and matter-of-fact', 'Calm and matter-of-fact. No exclamation points.']] },
+  { k: 'direct', q: 'Getting to the point', opts: [['fast', 'Get to the ask fast', 'Get to the point fast: the ask by the second or third sentence.'], ['context', 'Build a little context first', 'A line or two of context before the ask is fine.']] },
+  { k: 'length', q: 'Length', opts: [['short', 'As short as possible', 'As short as it can be while still saying why them.'], ['some', 'A few sentences is fine', '']] },
+];
+export function toneLine(tone = {}) {
+  const parts = TONE_QS.map((q) => (q.opts.find((o) => o[0] === tone[q.k]) || [])[2]).filter(Boolean);
+  return parts.length ? `The sender's tone (follow it, but it never overrides the rules above): ${parts.join(' ')}` : '';
+}
+
+export function systemPrompt({ channel, noteLimit, about, goal, banned, offLimits, voice, tone }) {
   const ch = CHANNELS[channel]?.label || 'Cold email';
   const G = GOALS[goal] || GOALS.cold;
   return `You grade and rewrite outreach for students, recent grads and early-career people asking for advice, a coffee chat, a referral, or a job. They are not selling anything. You are grading a ${ch}.
@@ -84,7 +98,8 @@ Good enough, send it: at most ${MAX_FIXES} fixes, only ones worth real points. I
 
 In claims, list every fact in your rewrite about the recipient, their company, or the sender, and the exact source words behind it. If you can't point to a source for a claim, take the claim out of the rewrite.
 ${about ? `\nAbout the sender (use for voice and credibility, don't pad with it): ${about}` : ''}
-${voice ? `\nHow the sender writes (match this voice; keep their habits, drop their clichés):\n${voice.slice(0, 1500)}` : ''}
+${toneLine(tone) ? `\n${toneLine(tone)}` : ''}
+${voice ? `\nHow the sender writes (match this voice; keep their habits, drop their clichés; where it disagrees with the tone above, this wins):\n${voice.slice(0, 1500)}` : ''}
 
 ${SAFETY}
 
@@ -274,13 +289,14 @@ ${sources.map((s, i) => `<source n="${i + 1}" label="${(s.label || '').replace(/
 
 // "Do the job" needs a real work sample. Without one it can only write a [placeholder], which reads as broken,
 // so it's swapped for a plain version instead.
-export function stylesFor(chosen, work) {
+// Someone who picked no humor never gets the Funny version either.
+export function stylesFor(chosen, work, tone = {}) {
   const list = (chosen && chosen.length ? chosen : ['straight', 'funny']).filter((k) => STYLES[k]);
-  const out = list.map((k) => (k === 'work' && !(work || '').trim() ? 'straight' : k));
+  const out = list.map((k) => ((k === 'work' && !(work || '').trim()) || (k === 'funny' && tone.humor === 'none') ? 'straight' : k));
   return [...new Set(out)].length ? [...new Set(out)] : ['straight'];
 }
 
-export async function writeVersions(settings, { channel, ctx, facts, work, styles, about, noteLimit, findings, current, goal, previous, banned, offLimits, voice }) {
+export async function writeVersions(settings, { channel, ctx, facts, work, styles, about, noteLimit, findings, current, goal, previous, banned, offLimits, voice, tone }) {
   const ch = CHANNELS[channel]?.label || 'Cold email';
   const lengthRule = channel === 'linkedin_note'
     ? `Each version must be ${noteLimit} characters or fewer including spaces (LinkedIn's hard limit). subject must be "".`
@@ -296,7 +312,8 @@ Hard rules:
 - If there are no verified facts, keep it honest and general ("your team", "your role") rather than inventing specifics.
 - The sender's own credentials come only from ABOUT THE SENDER. Don't invent achievements.
 - Sound like a sharp human: contractions, plain words, no em dashes, no "It's not X, it's Y", no exclamation-point stacking.
-${voice ? `- Match how the sender writes (keep their habits, drop their clichés):\n${voice.slice(0, 1500)}` : ''}
+${toneLine(tone) ? `- ${toneLine(tone)}` : ''}
+${voice ? `- Match how the sender writes (keep their habits, drop their clichés; where it disagrees with the tone, this wins):\n${voice.slice(0, 1500)}` : ''}
 - ${bannedLine(banned)}
 ${offLimits && offLimits.length ? `- Never mention these topics: ${offLimits.join('; ')}.` : ''}
 - One ask, at the end, easy to answer in a line.

@@ -470,3 +470,5 @@ body.popup .tabs button, body.panel .tabs button { padding: 6px 8px; font-size: 
 
 .warnbox { border: 1px solid var(--bad); margin-top: 10px; }
 .warnbox .row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+.toneq { margin: 6px 0 10px; }
+.toneq .fchips { margin-top: 4px; }

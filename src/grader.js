@@ -11,13 +11,14 @@ export const DEFAULT_OPTS = { noteLimit: 300 };
 
 // What the message is for. Each goal changes the grading rules a little and tells the AI what to write.
 export const GOALS = {
-  cold: { label: 'First message', guide: 'First contact. Ask for advice, one answerable question, or a short call. Earn the reply with a specific reason for picking them.' },
+  cold: { label: 'Introduce myself', guide: 'First contact. Ask for advice, one answerable question, or a short call. Earn the reply with a specific reason for picking them.' },
   coffee: { label: 'Ask for a coffee chat', guide: 'Ask for a 15 to 20 minute virtual coffee chat to learn about their path or team. Say why them specifically. Make yes easy: offer to work around their schedule.' },
   recruiter: { label: 'I applied there', guide: 'The sender applied, or is about to apply, to a specific role. Put a face to the application, give one proof point, and ask one question that is easy to answer.' },
   referral: { label: 'Ask for a referral', guide: 'They already know the sender from a chat or a reply. Thank them for one specific thing, name the exact role, and make it easy: offer a 2 to 3 sentence blurb they can forward. Give them an easy out.' },
+  reply: { label: 'Reply to them', guide: 'They wrote back and the sender is answering. Answer exactly what they said or asked first, in plain words, then keep it moving with one easy next step (confirm a time, send what was promised, or a short question). No cold hook, no re-introduction, no recap of the earlier message. Short: often two to four sentences.' },
+  follow_up: { label: "They didn't reply", guide: 'They have not replied to the previous message. Do not repeat it and never say "just checking in", "bumping this", or "following up on my last email". Add one new thing: a fresh fact about them, a relevant result, or a sharper question. Shorter than the first message. An easy out is fine.' },
   thanks: { label: 'Thank you after a chat', guide: 'Sent the same day as the chat, ideally within 3 hours. In order: thank them for their time; one specific detail from their story; one piece of advice that stuck and what the sender will do with it; only if the chat went great and the sender gave a role or link, a polite referral ask that asks permission first, names the exact role, offers to send a short blurb, and gives an easy out; then "I\'ll keep you posted" or "I\'d love to stay connected"; then a sign-off. Use only what the sender wrote in their chat notes.' },
   checkin: { label: 'Catch up', guide: 'They already know the sender. This is a friend keeping in touch, not a networking move. No ask. Lead with something real: how their advice played out, a small win they helped with, something the sender saw that connects to what they talked about, or a genuine question about their life or work (use the relationship notes). Never "just checking in", never a job ask, never a compliment on their post. Short, warm, casual, like a text to someone you like.' },
-  follow_up: { label: "They didn't reply", guide: 'They have not replied to the previous message. Do not repeat it and never say "just checking in", "bumping this", or "following up on my last email". Add one new thing: a fresh fact about them, a relevant result, or a sharper question. Shorter than the first message. An easy out is fine.' },
   custom: { label: 'Something else', guide: 'First contact unless the sender says otherwise. Earn the reply with a specific reason for picking them.' },
 };
 const CUSTOM_BASE = GOALS.custom.guide;
@@ -257,13 +258,14 @@ export function analyze(rawBody, opts = {}) {
     if (fc.active && fc.claims.length && !fc.unsupported.length) good('Every specific detail about them matches your notes or checked facts.');
     if (usesName) good('Uses their name.', 5 * k);
     else bad(firstName ? `Doesn't use ${firstName}'s name.` : 'No name in the greeting. "Hi there" reads like a mass send.', 5 * k);
-    const known = goal === 'checkin' || goal === 'thanks';
+    const known = goal === 'checkin' || goal === 'thanks' || goal === 'reply';
     if (companyKnown && known && !mentionsCompany) good('They know where they work. No need to name it in a check-in.', 5 * k);
     else if (companyKnown) {
       if (mentionsCompany) good(`Mentions ${ctx.company}.`, 5 * k);
       else bad(`Doesn't mention ${ctx.company}. Name their company so it can't be a copy-paste.`, 5 * k);
     } else tip('Add their company under Recipient so I can check you mention it.', 2 * k, 3 * k);
-    if (hook) good('Has a specific reason for reaching out (a post, a launch, a new role).', 10 * k);
+    if (goal === 'reply') good('Answers their message, so it doesn\'t need a cold hook.', 10 * k);
+    else if (hook) good('Has a specific reason for reaching out (a post, a launch, a new role).', 10 * k);
     else if (goal === 'thanks' || goal === 'referral' || goal === 'checkin') good('Builds on your earlier conversation instead of needing a cold hook.', 10 * k);
     else if (goal === 'follow_up') tip('Add one new thing they haven\'t heard from you yet: a fresh post of theirs, a result, a sharper question.', 6 * k, 4 * k);
     else bad('No specific reason for picking them. Lead with a question about their work, shared background, or something you made for them.', 10 * k);
@@ -294,6 +296,13 @@ export function analyze(rawBody, opts = {}) {
       else tip('Add one easy question about them (how the launch went, how their team is doing).', 0, 3);
       return;
     }
+    if (goal === 'reply') {
+      if (bigAsk && !/\b(time|times|calendar|tuesday|wednesday|thursday|friday|monday|works)\b/i.test(body)) tip('Answer them first. A big new ask in a reply can wait for the next message.', 12, 4);
+      else good('Keeps the conversation going without a big new ask.', 12);
+      if (hasAsk) good('Ends with an easy next step.', 8);
+      else tip('End with one easy next step, like confirming a time or a short question.', 4, 4);
+      return;
+    }
     const big = bigAsk && !(goal === 'referral' && /\brefer(ral| me)?\b/i.test(body));
     if (goal === 'referral') {
       if (/\b(blurb|summary|forward|link|job id|req|posting)\b/i.test(body)) good('Makes the referral easy (a blurb, a link, or the exact posting).', 0);
@@ -322,7 +331,7 @@ export function analyze(rawBody, opts = {}) {
       else good(`${chars}/${noteLimit} characters. Fits the limit.`, 15);
       return;
     }
-    const [lo, hi, max] = goal === 'checkin' ? [20, 100, 160] : isEmail ? [50, 125, 200] : [30, 100, 160];
+    const [lo, hi, max] = goal === 'reply' ? [5, 80, 140] : goal === 'checkin' ? [20, 100, 160] : isEmail ? [50, 125, 200] : [30, 100, 160];
     if (wc >= lo && wc <= hi) good(`${wc} words. Right in the ${lo} to ${hi} word sweet spot.`, 15);
     else if (wc < lo / 2) bad(`${wc} words is too thin to give them a reason to reply.`, 10, 5);
     else if (wc < lo) tip(`${wc} words. A touch short; one more specific line could help.`, 11, 4);
@@ -353,7 +362,7 @@ export function analyze(rawBody, opts = {}) {
     else bad(`One paragraph is ${longestPara} words. Split it so it skims on a phone.`, 2 * k);
     if (links <= 1) good(links ? 'One link, fine.' : 'No links, which helps deliverability.', 2 * k);
     else bad(`${links} links. More than one link looks like marketing and hurts deliverability.`, 2 * k);
-    if (cred || goal === 'checkin' || goal === 'thanks') good(cred ? 'Says who you are in a line.' : 'They already know who you are.', 2 * k);
+    if (cred || goal === 'checkin' || goal === 'thanks' || goal === 'reply') good(cred ? 'Says who you are in a line.' : 'They already know who you are.', 2 * k);
     else tip('Add one line on who you are (e.g., "I\'m a junior at [your school] studying...").', 0, 2 * k);
   });
 
@@ -377,7 +386,7 @@ export function analyze(rawBody, opts = {}) {
       if (subjectWords <= 6) good(`"${subject}" is short (${subjectWords} words).`, 2);
       else if (subjectWords <= 9) bad(`Subject is ${subjectWords} words. Two to four words opens best.`, 1, 1);
       else bad(`Subject is ${subjectWords} words. Two to four words opens best.`, 2);
-      if (FAKE_RE.test(subject) && goal !== 'follow_up' && goal !== 'thanks' && goal !== 'referral' && goal !== 'checkin') bad('Fake "Re:" or "Fwd:" subject. It burns trust the moment they open it.', 1);
+      if (FAKE_RE.test(subject) && goal !== 'follow_up' && goal !== 'thanks' && goal !== 'referral' && goal !== 'checkin' && goal !== 'reply') bad('Fake "Re:" or "Fwd:" subject. It burns trust the moment they open it.', 1);
       else good('No fake "Re:".', 1);
       const titleCase = subjectWords >= 3 && words(subject).filter((w) => /^[A-Z][a-z]/.test(w)).length >= Math.max(3, subjectWords - 1);
       if (SPAM_SUBJECT.test(subject) || /[A-Z]{5,}/.test(subject)) bad('Subject has spammy words, caps, or "!". Keep it plain, like a note from a coworker.', 2);
