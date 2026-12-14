@@ -27,6 +27,26 @@
     return raw;
   };
 
+  // LinkedIn's newer chat windows live inside a shadow root: a sealed-off part of the page that clicks and
+  // searches from the outside can't see into. We look inside the ones LinkedIn draws (only reading, as everywhere).
+  const shadowOf = (el) => { try { return el && (el.shadowRoot || (api.dom && api.dom.openOrClosedShadowRoot && api.dom.openOrClosedShadowRoot(el)) || el.openOrClosedShadowRoot || null); } catch { return null; } };
+  const roots = new Set();
+  const hosts = new WeakSet();
+  function hook(host) {
+    if (!host || hosts.has(host)) return !!(host && hosts.has(host));
+    const root = shadowOf(host); if (!root) return false;
+    hosts.add(host); roots.add(root);
+    root.addEventListener('click', onClick, true);
+    root.addEventListener('keydown', onKey, true);
+    root.addEventListener('input', onInput, true);
+    return true;
+  }
+  function hookNear() { for (const el of document.body ? document.body.querySelectorAll(':scope > *, :scope > * > *') : []) hook(el); }
+  // Where an event really happened, even inside a chat window's shadow root.
+  const realTarget = (e) => { const t = e.target; if (t && hook(t) && e.currentTarget === document) return null; return t; };
+  const allRoots = () => [document, ...roots];
+  const deepAll = (sel) => allRoots().flatMap((r) => [...r.querySelectorAll(sel)]);
+
   async function save(ev) {
     if (!enabled) return;
     try {
@@ -72,12 +92,13 @@
   // What you type into a pop-up's note box, kept until you click Send. LinkedIn's note box has changed
   // shape before (textarea, then a rich-text box), so this catches the note whatever the box is.
   let typedNote = null;
-  document.addEventListener('input', (e) => {
-    const t = e.target;
+  function onInput(e) {
+    const t = realTarget(e);
     if (!t || !t.closest || !t.closest('[role="dialog"], [role="alertdialog"], dialog, [aria-modal="true"], .artdeco-modal')) return;
     const text = clean(t.value ?? t.innerText ?? '');
     typedNote = text ? { text, t: Date.now() } : null;
-  }, true);
+  }
+  document.addEventListener('input', onInput, true);
   // Clicking "Connect" tells us who; clicking Send in the dialog that follows is the send.
   let pendingInvite = null;
   const buttonLabel = (b) => clean(b.getAttribute('aria-label') || b.innerText || '');
@@ -198,6 +219,8 @@
     for (let x = el.parentElement, i = 0; x && x !== document.body && i < 14; x = x.parentElement, i++) {
       if (x.querySelector('a[href*="/in/"]') && !x.matches('nav, header.global-nav')) return x;
     }
+    const r = el.getRootNode && el.getRootNode();
+    if (r && r !== document && r.querySelector) return r; // the chat window's own shadow root
     return document.querySelector('main') || document;
   }
   function recipient(scope) {
@@ -227,26 +250,30 @@
     setTimeout(tick, 400);
   }
 
-  document.addEventListener('click', (e) => {
+  function onClick(e) {
     if (!enabled) return;
-    const btn = e.target.closest && e.target.closest('button, [role="button"], div[aria-label], a[href*="custom-invite"], a[aria-label$="to connect" i]');
-    if (!btn) { if (debug) recordClick(e.target, 'none'); return; }
+    const target = realTarget(e); if (!target) return;
+    const btn = target.closest && target.closest('button, [role="button"], div[aria-label], a[href*="custom-invite"], a[aria-label$="to connect" i]');
+    if (!btn) { if (debug) recordClick(target, 'none'); return; }
     if (onConnectClick(btn)) { recordClick(btn, 'connect'); return; }
     if (onInviteSend(btn)) { recordClick(btn, 'send-invite'); return; }
     if (debug) recordClick(btn, /send|connect|invite/i.test(buttonLabel(btn) + ' ' + (btn.innerText || '')) ? 'missed?' : 'other');
     if (btn.closest('[role="dialog"], [role="alertdialog"], dialog') && !/^\/messaging/.test(location.pathname)) return; // share pop-ups, not messages
     const form = formOf(btn);
     if (form && (btn.matches('.msg-form__send-button, button[type="submit"]') || /^send$/i.test(buttonLabel(btn)))) onMessageSend(form);
-  }, true);
+  }
+  document.addEventListener('click', onClick, true);
 
-  document.addEventListener('keydown', (e) => {
+  function onKey(e) {
     if (!enabled || e.key !== 'Enter' || e.shiftKey || e.isComposing) return;
-    const ed = e.target.closest && e.target.closest(EDITOR);
+    const target = realTarget(e); if (!target) return;
+    const ed = target.closest && target.closest(EDITOR);
     if (!ed || ed.closest('[role="dialog"], [role="alertdialog"], dialog')) return;
     const form = formOf(ed);
     // Enter sends only when the box has a Send button (comment boxes on posts don't).
     if (form && [...form.querySelectorAll('button')].some((b) => /^send$/i.test(buttonLabel(b)) || b.matches('.msg-form__send-button'))) onMessageSend(form);
-  }, true);
+  }
+  document.addEventListener('keydown', onKey, true);
 
   /* ---------- 3. Catch-up pages you open yourself ---------- */
   // Reads only what's on screen. If you scroll, it reads the new rows too; it never scrolls for you.
@@ -335,11 +362,12 @@
   }
   function readConversations() {
     const out = [];
-    const items = [...document.querySelectorAll('li.msg-conversation-listitem, li[class*="conversation-listitem"]')];
+    hookNear();
+    const items = deepAll('li.msg-conversation-listitem, li[class*="conversation-listitem"]');
     if (!items.length) {
       // Newer layout: one link per conversation. Its first line is the name, and "You:" marks your own last message.
       const seen = new Set();
-      for (const a of document.querySelectorAll('a[href*="/messaging/thread/"]')) {
+      for (const a of deepAll('a[href*="/messaging/thread/"]')) {
         const href = (a.getAttribute('href') || '').split('?')[0];
         if (seen.has(href)) continue; seen.add(href);
         const box = a.closest('li') || a;
@@ -371,7 +399,7 @@
         const links = [...document.querySelectorAll('main a[href*="/in/"]')];
         const row = links.map((a) => rowFor(a, /sent|today|yesterday|ago|connected/i)).find(Boolean) || (links[0] && links[0].parentElement?.parentElement?.parentElement);
         const firstMain = links.find((a) => nameFromLink(a));
-        record({ kind: 'page', type: page.type, found: items.length, profileLinks: links.length, listItems: document.querySelectorAll('main li').length,
+        record({ kind: 'page', type: page.type, found: items.length, profileLinks: links.length, shadowRoots: roots.size, threadLinks: deepAll('a[href*="/messaging/thread/"]').length, listItems: document.querySelectorAll('main li').length,
           climb: firstMain ? climbOf(firstMain, /sent|today|yesterday|ago|connected/i) : null,
           linkShapes: links.slice(0, 6).map((a) => ({ href: (a.getAttribute('href') || '').replace(/\/in\/[^/?#]+/, '/in/…').replace(/[?#].*/, '').slice(0, 60), hasName: !!nameFromLink(a), aria: redact(a.getAttribute('aria-label') || '') })),
           firstRow: row ? { ...shapeOf(row), text: redact((row.innerText || '').slice(0, 160)) } : null });
@@ -402,6 +430,7 @@
     if (on) scanPage();
   }
   setInterval(checkPage, 1000);
+  setInterval(() => { if (enabled) hookNear(); }, 2000);
   checkPage();
 
   // A small sign of life, so Coldbrew can tell you whether it is actually running on LinkedIn.
