@@ -458,8 +458,8 @@
     lastPing = Date.now();
     api.storage.local.set({ liPing: { at: new Date().toISOString(), page: where() } }).catch?.(() => {});
   }
-  ping();
-  setInterval(ping, 60000);
+  // Only the main page reports in; LinkedIn's frames (ads, tracking, messaging) would make the status confusing.
+  if (!inFrame) { ping(); setInterval(ping, 60000); }
 
   /* ---------- On/off ---------- */
   api.storage.local.get('settings').then((r) => { const st = (r && r.settings) || {}; enabled = st.watchSends !== false; debug = !!st.liDebug; lastPath = ''; checkPage(); if (debug) record({ kind: 'loaded', on: enabled, layout: layout() }); });
