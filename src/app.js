@@ -169,6 +169,7 @@ function showTab(name) {
 }
 $$('header.top [data-tab]').forEach((b) => b.addEventListener('click', () => showTab(b.dataset.tab)));
 if (isPanel) {
+  $('#openFull').classList.remove('wide');
   $('#openFull').textContent = '×';
   $('#openFull').title = 'Close panel';
   $('#openFull').setAttribute('aria-label', 'Close panel');

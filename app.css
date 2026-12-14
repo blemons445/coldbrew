@@ -48,6 +48,8 @@ body.full .tabs { order: 0; width: auto; margin: 0 auto; }
 body.full .topr { margin-left: 0; }
 .iconbtn { width: 34px; height: 34px; padding: 0; border-radius: 50%; background: var(--band-pill); color: var(--band-ink); border: 1px solid color-mix(in srgb, var(--band-ink) 14%, transparent); }
 .iconbtn:hover { border-color: var(--band-on); }
+.iconbtn.wide { width: auto; padding: 0 12px; border-radius: 999px; display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 700; white-space: nowrap; }
+body.full #openFull { display: none; }
 .iconbtn.on { background: var(--band-on); color: var(--band-on-ink); }
 .aichip { background: var(--band-pill); color: var(--band-ink); border: 1px solid color-mix(in srgb, var(--band-ink) 14%, transparent); border-radius: 999px; padding: 6px 12px; font-size: 12px; font-weight: 700; white-space: nowrap; }
 .aichip:empty { display: none; }
