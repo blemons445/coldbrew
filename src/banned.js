@@ -12,6 +12,7 @@ export const BANNED = [
   { id: 'passionate', label: 'Passionate about', re: /\bpassionate about\b/i, instead: 'Show it with one specific thing you did.' },
   { id: 'leverage', label: 'Leverage your expertise', re: /\bleverag(e|ing) (your|their|his|her) (expertise|experience|knowledge|insights?)\b/i, instead: 'Say what you want to learn.' },
   { id: 'dont_hesitate', label: "Don't hesitate to reach out / at your earliest convenience", re: /\b(don't|do not) hesitate to\b|\bat your earliest convenience\b/i, instead: 'Offer real times.' },
+  { id: 'happy_to_connect', label: 'So happy to connect / glad to connect', re: /\b(so |really |very |super )?(happy|glad|great|excited|thrilled|pleased|nice|delighted) (to (be )?connect(ed)?|connecting)\b/i, instead: 'Skip the greeting. Open with the one specific reason you are writing.' },
   { id: 'circle_back', label: 'Circle back / touch base', re: /\bcircle back\b|\btouch base\b/i, instead: 'Say exactly when and why.' },
 ];
 

@@ -46,6 +46,7 @@ A student, recent grad, or early-career person asking for advice, a coffee chat,
   8. "Leverage your expertise" → say what you want to learn.
   9. "Don't hesitate to reach out" / "at your earliest convenience" → offer real times.
   10. "Circle back" / "touch base" → say exactly when and why.
+  11. "So happy to connect" / "glad to connect" / "great connecting" → skip the greeting and open with your one specific reason. Everyone says it, nobody means it that much, and it reads as a template.
 - Your off-limits topics are never mentioned. You set them in Settings.
 - Credit honestly. "I helped with" never becomes "I led".
 - No fake tricks: no fake urgency, no pretending you know someone, no fake "Re:" or "Fwd:" subjects.

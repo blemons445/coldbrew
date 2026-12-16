@@ -13,6 +13,9 @@ test('banned phrases: all ten built-ins are caught, with what to do instead', ()
 test('banned phrases: a clean message passes, curly apostrophes still match, your own list works', () => {
   assert.deepEqual(findBanned('Saw you moved from audit into advisory. What made you switch?'), []);
   assert.equal(findBanned('Can I pick your brain?').length, 1);
+  assert.deepEqual(findBanned('Hey Sam, so happy to connect!').map((b) => b.id), ['happy_to_connect']);
+  assert.equal(findBanned('Glad to be connected. Great connecting with you.').length, 1);
+  assert.deepEqual(findBanned('Would you be open to a call? I can connect you with my manager.'), []);
   assert.equal(findBanned('I know you’re busy').length, 1);
   assert.equal(findBanned('Quick   SYNC next week?', ['quick sync'])[0].own, true);
   assert.equal(phraseRe(''), null);
