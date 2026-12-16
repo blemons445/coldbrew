@@ -51,7 +51,7 @@ export const bannedLine = (extra = []) => 'Banned phrases (a Must: never in a re
   (extra && extra.length ? '; plus the sender\'s own list: ' + extra.map((x) => `"${x}"`).join(', ') : '') + '.';
 
 function lengthTip(channel, noteLimit) {
-  if (channel === 'linkedin_note') return `Must: ${noteLimit} characters or fewer including spaces (LinkedIn's hard limit). No subject. A connection note just lands the hook; times come in the next message.`;
+  if (channel === 'linkedin_note') return `Must: ${noteLimit} characters or fewer including spaces (LinkedIn's hard limit). No subject. A connection note just lands the hook; times come in the next message. Should: don't end with "would love to connect" or "let's connect" (the request already says it); end on a real question, what the sender will do next, or just stop.`;
   if (channel === 'linkedin_msg') return 'Nice: under 100 words. No subject.';
   return 'Nice: 40 to 100 words for a first email. Subject of 2 to 4 words that reads like a coworker wrote it; lowercase is optional.';
 }
@@ -318,7 +318,7 @@ export function stylesFor(chosen, work, tone = {}) {
 export async function writeVersions(settings, { channel, ctx, facts, work, styles, about, noteLimit, findings, current, goal, previous, banned, offLimits, voice, tone }) {
   const ch = CHANNELS[channel]?.label || 'Cold email';
   const lengthRule = channel === 'linkedin_note'
-    ? `Each version must be ${noteLimit} characters or fewer including spaces (LinkedIn's hard limit). Aim for about ${noteLimit - 30} so it fits for sure. Count carefully. subject must be "".`
+    ? `Each version must be ${noteLimit} characters or fewer including spaces (LinkedIn's hard limit). Aim for about ${noteLimit - 30} so it fits for sure. Count carefully. Never end with "would love to connect" or "let's connect"; the request already says it. subject must be "".`
     : channel === 'linkedin_msg' ? 'Each version under 110 words. subject must be "".'
       : 'Each version 50 to 140 words. Subject: 2 to 5 words, plain, no clickbait, no fake "Re:".';
   const G = GOALS[goal] || GOALS.cold;

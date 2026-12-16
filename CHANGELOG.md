@@ -39,6 +39,7 @@ Newest first. Each version has a short store version (paste into the Firefox add
 - LinkedIn notes stay under the 200 or 300 character limit, with a Free / Premium switch next to the count.
 - Buy me a coffee, in Settings. Coldbrew is still free.
 - New banned phrase: "so happy to connect" and its cousins. Open with your reason instead.
+- Ending a connection note with "would love to connect" now costs a few points, with better endings suggested.
 - How you write has three separate boxes, one sample each, so a comment and a long post don't blur together. An i button explains what to paste.
 - Connection requests from profiles and from My Network are each counted once. Notes are saved, and every request shows up in your Log.
 - The weekly count is a plain count. LinkedIn doesn't publish a weekly limit, so Coldbrew doesn't invent one.

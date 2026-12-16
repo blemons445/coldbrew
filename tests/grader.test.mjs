@@ -244,3 +244,18 @@ test('"Something else" carries the sender\'s own words into the prompt', async (
   setCustomGoal('');
   assert.doesNotMatch(GOALS.custom.guide, /own words/);
 });
+
+test('"would love to connect" as a note closer costs points, but not "connect you with"', async () => {
+  const { analyze, CONNECT_CLOSER, lastSentence } = await import('../src/grader.js');
+  const base = 'Hey Nicholas, I liked your post on hand-written content and have been relying less on AI with my posts.';
+  const a = analyze(base + ' Would love to connect and follow your page.', { channel: 'linkedin_note' });
+  const b = analyze(base + ' Do you still draft posts by hand?', { channel: 'linkedin_note' });
+  const ask = (r) => r.categories.find((c) => c.key === 'ask');
+  assert.ok(ask(a).notes.some((n) => /would love to connect/.test(n.text)));
+  assert.ok(!ask(b).notes.some((n) => /would love to connect/.test(n.text)));
+  assert.ok(CONNECT_CLOSER.test(lastSentence("Thanks! Let's connect.")));
+  assert.ok(!CONNECT_CLOSER.test(lastSentence('Happy to connect you with my manager.')));
+  // Only connection notes; a LinkedIn message can say it.
+  const m = analyze(base + ' Would love to connect.', { channel: 'linkedin_msg' });
+  assert.ok(!ask(m).notes.some((n) => /would love to connect/.test(n.text)));
+});

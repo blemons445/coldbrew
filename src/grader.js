@@ -168,6 +168,11 @@ function splitSentences(s) {
  * analyze(body, { subject, channel, ctx: {name, company, role, notes}, noteLimit })
  * returns { total, grade, verdict, categories[], fixes[], features{}, stats{} }
  */
+// The last sentence of a message, for closers.
+export const lastSentence = (t) => String(t || '').trim().split(/(?<=[.!?])\s+/).filter(Boolean).pop() || '';
+// "Would love to connect", "let's connect", "hope to connect"... but not "connect you with".
+export const CONNECT_CLOSER = /\b(would love|i'd love|i would love|love|let's|lets|hope|hoping|looking forward|keen|happy|glad)( to)? (stay )?connect(ing)?\b(?!\s+(you|them|him|her|us)\b)/i;
+
 export function analyze(rawBody, opts = {}) {
   const channel = CHANNELS[opts.channel] ? opts.channel : 'email';
   const ctx = opts.ctx || {};
@@ -322,6 +327,8 @@ export function analyze(rawBody, opts = {}) {
     else bad(`${questions} questions. Pick the one you care about most.`, 4);
     if (hasAsk && askAtEnd) good('The ask comes at the end, where people look for it.', 2);
     else if (hasAsk) tip('Move the ask to the last line.', 0, 2);
+    // "Would love to connect" at the end of a connection request says what the request already says.
+    if (isNote && CONNECT_CLOSER.test(lastSentence(body))) bad('Ends with "would love to connect", which the request already says, and everyone writes it. Use those words on something they\'d answer: a real question ("Do you still draft posts by hand?"), what you\'ll do next, or just stop after your reason.', 4, -4);
   });
 
   add('length', isNote ? 'Length (character limit)' : 'Length', W.len, (good, bad, tip) => {

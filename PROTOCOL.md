@@ -59,6 +59,7 @@ A student, recent grad, or early-career person asking for advice, a coffee chat,
 - One specific ask (core 3).
 - Sounds like you (core 4).
 - Never compliment their post. If you bring up something they wrote, respond to one specific point.
+- Don't end a connection note with "would love to connect" or "let's connect". The request already says it. End on a real question, what you'll do next, or just stop.
 
 ### Nice
 These are light rules backed by research, not hard protocol. They change if better research turns up (see EVIDENCE.md).
