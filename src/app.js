@@ -243,7 +243,7 @@ const saveDraft = debounce(() => {
    The old draft is kept so one click brings it back. */
 const FRESH_AFTER_H = 12;
 // Bruce's Buy Me a Coffee page. Empty hides the Settings item. Only opens when clicked; Coldbrew sends nothing.
-const COFFEE_URL = '';
+const COFFEE_URL = 'https://buymeacoffee.com/brucehinson';
 if (COFFEE_URL) { $('#coffeeBtn').href = COFFEE_URL; $('#coffeeItem').classList.remove('hidden'); }
 const normName = (s) => String(s || '').toLowerCase().replace(/[^a-z ]/g, '').replace(/\s+/g, ' ').trim();
 const sameName = (a, b) => { a = normName(a); b = normName(b); if (!a || !b) return false; if (a === b) return true; const [af, ...ar] = a.split(' '), [bf, ...br] = b.split(' '); return af === bf && ar.length && br.length && ar[ar.length - 1] === br[br.length - 1]; };

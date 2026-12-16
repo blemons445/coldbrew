@@ -37,6 +37,7 @@ Newest first. Each version has a short store version (paste into the Firefox add
 - Each fact shows how recent it is, from the date on the page, and old ones are flagged.
 - The Write tab clears itself after you send to that person, with a one-click way to bring the draft back.
 - LinkedIn notes stay under the 200 or 300 character limit, with a Free / Premium switch next to the count.
+- Buy me a coffee, in Settings. Coldbrew is still free.
 - How you write has three separate boxes, one sample each, so a comment and a long post don't blur together. An i button explains what to paste.
 - Connection requests from profiles and from My Network are each counted once. Notes are saved, and every request shows up in your Log.
 - The weekly count is a plain count. LinkedIn doesn't publish a weekly limit, so Coldbrew doesn't invent one.
