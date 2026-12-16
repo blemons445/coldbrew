@@ -514,3 +514,4 @@ details.sub summary { font-weight: 600; font-size: 12px; }
 .supportcard .btn { align-self: flex-start; }
 .tag.when { text-transform: none; letter-spacing: 0; font-weight: 600; }
 .tag.when { white-space: nowrap; display: inline-block; }
+.supportcard .btn { text-decoration: none; }
