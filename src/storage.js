@@ -40,7 +40,7 @@ export const DEFAULT_SETTINGS = {
   claudeEffort: 'low',
   ollamaUrl: 'http://localhost:11434',
   ollamaModel: '',
-  noteLimit: 300,
+  noteLimit: 200, // LinkedIn free accounts; Premium is 300
   waitDays: 5,
   about: '',
   useInsights: true,

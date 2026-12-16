@@ -33,6 +33,10 @@ Newest first. Each version has a short store version (paste into the Firefox add
 - Anyone you message on LinkedIn shows up in your Log once, as outreach or as a reply.
 - Drafts end on your question, with no canned closer, and never claim a cold message is warm.
 - In the Log, the link to read what you sent now says See note or See message.
+- The Write tab is laid out in three steps: what you're sending, who it's to, your message.
+- Each fact shows how recent it is, from the date on the page, and old ones are flagged.
+- The Write tab clears itself after you send to that person, with a one-click way to bring the draft back.
+- LinkedIn notes stay under the 200 or 300 character limit, with a Free / Premium switch next to the count.
 - How you write has three separate boxes, one sample each, so a comment and a long post don't blur together. An i button explains what to paste.
 - Connection requests from profiles and from My Network are each counted once. Notes are saved, and every request shows up in your Log.
 - The weekly count is a plain count. LinkedIn doesn't publish a weekly limit, so Coldbrew doesn't invent one.

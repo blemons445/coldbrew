@@ -52,34 +52,40 @@
      <div class="col-in">
       <div id="dueBanner" class="banner hidden"></div>
       <div id="followBanner" class="banner hidden"></div>
+      <div id="freshBar" class="banner hidden" role="status"></div>
+      <div class="wtools row gap wrap">
+        <button id="replyChat" class="secondary sm ext-only" type="button">Help me reply</button>
+        <button id="grab" class="secondary sm ext-only" type="button">Pull in my LinkedIn draft</button>
+        <span class="grow"></span>
+        <button id="newMsg" class="ghost sm" type="button" title="Clear the person, facts and message">New message</button>
+      </div>
+      <p id="grabInfo" class="muted small" aria-live="polite"></p>
+
+      <div class="wstep">
+        <h4 class="wh"><span class="wn">1</span>What are you sending?</h4>
       <div class="seg" id="channelSeg" role="radiogroup" aria-label="Message type">
         <button data-ch="email" class="on" type="button">Email</button>
         <button data-ch="linkedin_note" type="button">LinkedIn note</button>
         <button data-ch="linkedin_msg" type="button">LinkedIn message</button>
       </div>
-
       <div class="fchips goalchips" id="goalChips" role="radiogroup" aria-label="What this message is for"></div>
       <label id="customGoalWrap" hidden>Tell me what you want <span class="muted small">(your own words, a line is plenty)</span><input id="customGoal" autocomplete="off" maxlength="300" placeholder="Ask if their team takes summer interns"></label>
       <select id="goal" class="hidden" aria-hidden="true" tabindex="-1"></select>
-      <div class="row gap ext-only">
-        <button id="replyChat" class="secondary sm" type="button">Help me reply</button>
-        <button id="grab" class="secondary sm" type="button">Pull in what I typed on LinkedIn</button>
-        <span id="grabInfo" class="muted small"></span>
+      <label id="learnWrap">What do you want to learn from them? <span class="muted small">(your own words, a line is plenty)</span>
+        <input id="learn" autocomplete="off" placeholder="How they decided between audit and advisory"></label>
       </div>
 
-      <details id="recipientBox">
+      <div class="wstep">
+        <h4 class="wh"><span class="wn">2</span>Who's it to?</h4>
+      <details id="recipientBox" open>
         <summary>Recipient <span id="recFace"></span><span id="recSummary" class="muted"></span></summary>
         <div class="grid2">
           <label>Name<input id="rName" autocomplete="off" placeholder="Sarah Lee"></label>
           <label>Company<input id="rCompany" autocomplete="off" placeholder="Tanium"></label>
-          <label>Role<input id="rRole" autocomplete="off" placeholder="SDR Manager"></label>
-          <label>Version tag<input id="rVariant" autocomplete="off" placeholder="v2-short"></label>
         </div>
+        <label>Role<input id="rRole" autocomplete="off" placeholder="SDR Manager"></label>
         <label>What you know about them<textarea id="rNotes" rows="2" placeholder="Posted about ramping new hires. Same school, class of '15."></textarea></label>
       </details>
-      <label id="learnWrap">What do you want to learn from them? <span class="muted small">(your own words, a line is plenty)</span>
-        <input id="learn" autocomplete="off" placeholder="How they decided between audit and advisory"></label>
-
       <details id="researchBox">
         <summary>Research <span id="resSummary" class="muted"></span></summary>
         <p class="muted small">Open their LinkedIn profile, one of their posts, or a news page about their company, then grab it. The AI can only use facts it can quote word for word, and I check every quote against the page.</p>
@@ -96,14 +102,21 @@
         <ul id="sourceList" class="sources"></ul>
         <ul id="factList" class="facts"></ul>
         <div class="row gap"><input id="manualFact" class="grow" autocomplete="off" placeholder="Add a fact you know is true"><button id="addFact" class="secondary sm" type="button">Add</button></div>
-        <label>Your work sample, for the "Do the job" style<textarea id="workSample" rows="3" placeholder="e.g. 3 Austin companies that just raised and why each one fits Northwind..."></textarea></label>
-        <button id="writeVersionsBtn" class="primary" type="button">Write versions from these facts</button>
+        <details class="sub"><summary>Work sample for the "Do the job" style <span class="muted">(optional)</span></summary>
+        <label class="small">What you'd show them<textarea id="workSample" rows="3" placeholder="e.g. 3 Austin companies that just raised and why each one fits Northwind..."></textarea></label>
+        </details>
       </details>
+      </div>
 
+      <div class="wstep">
+        <h4 class="wh"><span class="wn">3</span>Your message</h4>
+        <button id="writeVersionsBtn" class="primary wv" type="button">Write versions from these facts</button>
       <label id="subjectWrap">Subject<input id="subject" autocomplete="off" placeholder="sdr ramp question"></label>
-      <label class="bodylabel">Message <span id="counter" class="muted small"></span>
+      <label class="bodylabel">Message <span class="row gap"><span id="limitSeg" class="seg mini hidden" role="radiogroup" aria-label="LinkedIn account"><button type="button" data-lim="200">Free 200</button><button type="button" data-lim="300">Premium 300</button></span><span id="counter" class="muted small"></span></span>
         <textarea id="body" rows="9" placeholder="Paste or write your cold email or LinkedIn note. The score updates as you type."></textarea>
       </label>
+        <label class="small vtag">Version tag<input id="rVariant" autocomplete="off" placeholder="optional, like v2-short"></label>
+      </div>
      </div>
      <div class="col-out">
       <div id="result" class="card result"></div>
@@ -407,6 +420,11 @@
           <h3>Report a problem</h3>
           <p class="muted small">Coldbrew is open source. Tell me what broke and I'll fix it. Don't include anyone's private messages.</p>
           <div class="row gap wrap"><a id="reportBtn" class="btn secondary sm" href="#" target="_blank" rel="noopener">Report on GitHub</a><a id="mailBtn" class="btn secondary sm hidden" href="#">Email me</a></div>
+        </div>
+        <div class="sitem hidden" id="coffeeItem" data-k="buy me a coffee tip support donate">
+          <h3>Buy me a coffee</h3>
+          <p class="muted small">Coldbrew is free, and there's no paid version. If it got you a coffee chat, consider buying me the coffee. That's just good networking.</p>
+          <div class="row gap wrap"><a id="coffeeBtn" class="btn secondary sm" href="#" target="_blank" rel="noopener">Buy me a coffee</a></div>
         </div>
         <div class="sitem" data-k="privacy policy data collected">
           <h3>Privacy</h3>

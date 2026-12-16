@@ -1,6 +1,7 @@
 // AI grading, rewriting and research. Works with any provider in providers.js.
 // The rules come from PROTOCOL.md: Must (fails the message), Should (costs
 // points, with an exact fix), Nice (a tip, no points lost).
+import { factAge } from './when.js';
 import { CHANNELS, GOALS, SWAP_GUIDE } from './grader.js';
 import { BANNED } from './banned.js';
 import { callJSON, AIError, CLAUDE_MODELS, CLAUDE_PRICES, setSpendHooks, testProvider, listModels } from './providers.js';
@@ -111,7 +112,7 @@ export function userPrompt({ channel, subject, body, ctx, report, findings, prev
   const c = ctx || {};
   const rec = [c.name && `Name: ${c.name}`, c.role && `Role: ${c.role}`, c.company && `Company: ${c.company}`, c.notes && `Sender's notes about them: ${c.notes}`].filter(Boolean);
   if (rec.length) parts.push('<recipient>\n' + rec.join('\n') + '\n</recipient>');
-  if (c.facts && c.facts.length) parts.push('<their_profile>\nLines the sender pulled from their profile or posts, each checked word for word:\n' + c.facts.map((f) => `- ${f.fact}${f.quote ? ` (source: "${f.quote}")` : ''}`).join('\n') + '\n</their_profile>');
+  if (c.facts && c.facts.length) parts.push('<their_profile>\nLines the sender pulled from their profile or posts, each checked word for word:\n' + c.facts.map((f) => `- ${f.fact}${f.quote ? ` (source: "${f.quote}")` : ''}${ageNote(f)}`).join('\n') + '\n</their_profile>');
   if (learn) parts.push(`<what_you_want_to_learn>\n${learn}\n</what_you_want_to_learn>`);
   if (wrong && wrong.length) parts.push('<marked_wrong_by_sender>\nThe sender said these claims are wrong. Never use them again:\n- ' + wrong.join('\n- ') + '\n</marked_wrong_by_sender>');
   if (previous) parts.push(`<previous_message_they_did_not_answer sent="${previous.sentAt || ''}">\n${previous.subject ? `Subject: ${previous.subject}\n\n` : ''}${previous.body}\n</previous_message_they_did_not_answer>`);
@@ -144,7 +145,13 @@ export function normalizeResult(obj) {
 export async function review(settings, input, onStage = () => {}) {
   onStage('Grading...');
   const r = await callJSON(settings, { system: systemPrompt(input), user: userPrompt(input), schema: RESULT_SCHEMA, maxTokens: 4000 });
-  return { ...normalizeResult(r.json), engine: r.engine, usd: r.usd, inTok: r.inTok, outTok: r.outTok };
+  const out = normalizeResult(r.json);
+  // A rewrite of a LinkedIn note has to fit the note limit, spaces and periods included.
+  if (input.channel === 'linkedin_note' && input.noteLimit && out.rewrite_body && out.rewrite_body.length > input.noteLimit) {
+    onStage('Trimming to fit...');
+    try { out.rewrite_body = await shortenNote(settings, out.rewrite_body, input.noteLimit); } catch { /* the card says it's over */ }
+  }
+  return { ...out, engine: r.engine, usd: r.usd, inTok: r.inTok, outTok: r.outTok };
 }
 
 /* ---------- Ask the council: four reviewers and a chairman ---------- */
@@ -196,18 +203,21 @@ ${userPrompt(input)}`;
 
 /* ======================= Research: facts you can trust ======================= */
 
+// " [about 2 weeks ago]" after a fact, so the writer knows how fresh it is.
+export const ageNote = (f) => { const a = f && f.when ? factAge(f.when, f.readAt) : null; return a ? ` [${a.freshness === 'old' ? 'old, ' : ''}${a.label}]` : ''; };
 const FACTS_SCHEMA = {
   type: 'object', additionalProperties: false, required: ['facts'],
   properties: {
     facts: {
       type: 'array',
       items: {
-        type: 'object', additionalProperties: false, required: ['fact', 'quote', 'source', 'hook'],
+        type: 'object', additionalProperties: false, required: ['fact', 'quote', 'source', 'hook', 'when'],
         properties: {
           fact: { type: 'string', description: 'One specific, usable fact about the person or their company, in plain words' },
           quote: { type: 'string', description: 'The exact words copied from the source that prove it. Verbatim, 5 to 30 words.' },
           source: { type: 'integer', description: 'Number of the source it came from' },
           hook: { type: 'string', enum: ['strong', 'ok', 'weak'], description: 'How good an opener it would make' },
+          when: { type: 'string', description: 'The date or time the source shows for this fact, copied exactly ("2w", "3mo", "Mar 2024 - Present", "Jan 5, 2025"). Empty if the source shows none. Never guess.' },
         },
       },
     },
@@ -278,12 +288,21 @@ Rules:
 - Every fact needs a quote copied word for word from the source that proves it. If you can't quote it, leave it out.
 - Prefer facts that make great openers: something they posted or said, a recent change (new role, promotion, launch, funding, hiring, expansion), a specific opinion, an unusual detail, shared ground with the sender.
 - Skip boilerplate (follower counts, generic job descriptions, "passionate about X" taglines) unless nothing else exists.
+- For each fact, copy the date or time the source shows next to it into "when", exactly as written ("2w", "3mo", "Mar 2024 - Present"). If the source shows no date for it, leave "when" empty. Never guess a date.
+- When two facts are equally good, prefer the more recent one.
 - Return up to 8 facts, best first. Returning fewer, or none, is fine.`;
   const user = `Recipient: ${[name, role, company].filter(Boolean).join(', ') || 'unknown'}
 
 ${sources.map((s, i) => `<source n="${i + 1}" label="${(s.label || '').replace(/"/g, "'")}">\n${s.text.slice(0, 12000)}\n</source>`).join('\n\n')}`;
   const { json, engine: used } = await askJSON(settings, system, user, FACTS_SCHEMA, 3000);
-  const facts = Array.isArray(json.facts) ? json.facts.map((f) => ({ fact: String(f.fact || ''), quote: String(f.quote || ''), source: f.source | 0, hook: f.hook || 'ok' })) : [];
+  const facts = Array.isArray(json.facts) ? json.facts.map((f) => ({ fact: String(f.fact || ''), quote: String(f.quote || ''), source: f.source | 0, hook: f.hook || 'ok', when: String(f.when || '').trim() })) : [];
+  // A date only counts if those exact characters are on the page, and the fact carries when the page was read.
+  const flat = (t) => String(t || '').toLowerCase().replace(/\s+/g, ' ');
+  facts.forEach((f) => {
+    const src = sources[f.source - 1];
+    if (f.when && !(src ? flat(src.text) : sources.map((s) => flat(s.text)).join(' ')).includes(flat(f.when))) f.when = '';
+    f.readAt = (src && src.at) || new Date().toISOString();
+  });
   return { facts: verifyFacts(facts, sources), engine: used };
 }
 
@@ -299,7 +318,7 @@ export function stylesFor(chosen, work, tone = {}) {
 export async function writeVersions(settings, { channel, ctx, facts, work, styles, about, noteLimit, findings, current, goal, previous, banned, offLimits, voice, tone }) {
   const ch = CHANNELS[channel]?.label || 'Cold email';
   const lengthRule = channel === 'linkedin_note'
-    ? `Each version must be ${noteLimit} characters or fewer including spaces (LinkedIn's hard limit). subject must be "".`
+    ? `Each version must be ${noteLimit} characters or fewer including spaces (LinkedIn's hard limit). Aim for about ${noteLimit - 30} so it fits for sure. Count carefully. subject must be "".`
     : channel === 'linkedin_msg' ? 'Each version under 110 words. subject must be "".'
       : 'Each version 50 to 140 words. Subject: 2 to 5 words, plain, no clickbait, no fake "Re:".';
   const G = GOALS[goal] || GOALS.cold;
@@ -309,6 +328,7 @@ Goal of this message: ${G.label}. ${G.guide}
 
 Hard rules:
 - Any claim about the recipient, their company, or their content must come from VERIFIED FACTS below. Do not add details from your own knowledge. Do not embellish a fact (no new numbers, names, places, dates, or event names).
+- A fact marked [old] is more than six months old: don't call it recent or new. A fact with no date: don't say when it happened.
 - If there are no verified facts, keep it honest and general ("your team", "your role") rather than inventing specifics.
 - The sender's own credentials come only from ABOUT THE SENDER. Don't invent achievements.
 - Sound like a sharp human: contractions, plain words, no em dashes, no "It's not X, it's Y", no exclamation-point stacking.
@@ -328,7 +348,7 @@ ${styles.map((k) => `- style "${k}": ${STYLES[k].guide}`).join('\n')}`;
   const c = ctx || {};
   const user = [
     `<recipient>\n${[c.name && `Name: ${c.name}`, c.role && `Role: ${c.role}`, c.company && `Company: ${c.company}`].filter(Boolean).join('\n') || 'unknown'}\n</recipient>`,
-    `<verified_facts>\n${facts.length ? facts.map((f, i) => `${i + 1}. ${f.fact}${f.quote ? ` (source: "${f.quote}")` : ''}`).join('\n') : 'none'}\n</verified_facts>`,
+    `<verified_facts>\n${facts.length ? facts.map((f, i) => `${i + 1}. ${f.fact}${f.quote ? ` (source: "${f.quote}")` : ''}${ageNote(f)}`).join('\n') : 'none'}\n</verified_facts>`,
     `<about_the_sender>\n${about || 'A college student looking for a sales (SDR) internship.'}\n</about_the_sender>`,
     work ? `<work_sample>\n${work}\n</work_sample>` : '<work_sample>none</work_sample>',
     findings && findings.length ? `<what_worked_in_the_senders_own_sends>\n- ${findings.join('\n- ')}\n</what_worked_in_the_senders_own_sends>` : '',
@@ -344,7 +364,24 @@ ${styles.map((k) => `- style "${k}": ${STYLES[k].guide}`).join('\n')}`;
     facts_used: Array.isArray(v.facts_used) ? v.facts_used : [],
   })).filter((v) => v.body);
   if (!versions.length) throw new AIError('No versions came back. Try again.');
+  // AI models count characters badly. Anything over LinkedIn's note limit gets one shortening pass.
+  if (channel === 'linkedin_note') {
+    for (const v of versions) {
+      if (v.body.length <= noteLimit) continue;
+      try { v.body = await shortenNote(settings, v.body, noteLimit); } catch { /* keep it; the card says it's over */ }
+    }
+  }
   return { versions, engine: used };
+}
+
+const SHORT_SCHEMA = { type: 'object', additionalProperties: false, required: ['body'], properties: { body: { type: 'string' } } };
+export async function shortenNote(settings, body, limit) {
+  const target = limit - 25;
+  const system = `You shorten a LinkedIn connection note so it fits LinkedIn's ${limit}-character limit. Keep the sender's words, voice, facts and the ask. Cut filler first, then merge sentences. Never add anything new. No em dashes.\n\n${SAFETY}`;
+  const user = `This note is ${body.length} characters. Rewrite it to about ${target} characters, and never more than ${limit}, counting spaces.\n\n<note>\n${body}\n</note>`;
+  const { json } = await askJSON(settings, system, user, SHORT_SCHEMA, 800);
+  const out = String(json.body || '').replace(/—/g, ', ').trim();
+  return out && out.length < body.length ? out : body;
 }
 
 /* ---------- After a coffee chat: turn spoken or typed notes into key points ---------- */

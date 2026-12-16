@@ -1,7 +1,8 @@
 import { BUILD } from './build.js';
+import { factAge } from './when.js';
 import { analyze, CHANNELS, GOALS, SWAPS, setCustomGoal } from './grader.js';
 import { computeInsights, predictReply, topFindings, STATUSES, isReply, followUpDue, FOLLOW_DAYS } from './stats.js';
-import { review, council, copyPrompt, summarizeNotes, READY_AT, CLAUDE_MODELS, setSpendHooks, AIError, extractFacts, writeVersions, stylesFor, TONE_QS, STYLES, systemPrompt, userPrompt } from './ai.js';
+import { review, council, copyPrompt, summarizeNotes, READY_AT, CLAUDE_MODELS, setSpendHooks, AIError, extractFacts, writeVersions, stylesFor, ageNote, TONE_QS, STYLES, systemPrompt, userPrompt } from './ai.js';
 import { PROVIDERS, KEY_STEPS, LOCAL_APPS, migrateSettings, modelOf, keyOf, priceOf, usdOf, tokensOf, setupGap, listModels, testProvider } from './providers.js';
 import { BANNED, findBanned } from './banned.js';
 import { startTour } from './tour.js';
@@ -70,6 +71,8 @@ let channel = 'email';
 let lastReport = null;
 let lastAI = null;
 
+// A note under the LinkedIn buttons clears itself, so an old error doesn't sit there.
+if (typeof MutationObserver !== 'undefined') new MutationObserver(() => { clearTimeout(window.__gi); if ($('#grabInfo').textContent) window.__gi = setTimeout(() => ($('#grabInfo').textContent = ''), 12000); }).observe(document.getElementById('grabInfo'), { childList: true, characterData: true, subtree: true });
 function toast(msg, ms = 2600) {
   const t = $('#toast');
   t.textContent = msg;
@@ -192,7 +195,7 @@ let research = { sources: [], facts: [], work: '' };
 const checkedFacts = () => research.facts.filter((f) => f.checked && (f.verified || f.manual));
 const ctxNow = () => ({
   name: $('#rName').value.trim(), company: $('#rCompany').value.trim(), role: $('#rRole').value.trim(), notes: $('#rNotes').value.trim(),
-  facts: checkedFacts().map((f) => `${f.fact} ${f.quote || ''}`.trim()), work: $('#workSample').value.trim(), about: settings?.about || '', learn: $('#learn').value.trim(),
+  facts: checkedFacts().map((f) => `${f.fact} ${f.quote || ''}${ageNote(f)}`.trim()), work: $('#workSample').value.trim(), about: settings?.about || '', learn: $('#learn').value.trim(),
 });
 
 let goal = 'cold';
@@ -222,6 +225,7 @@ function setChannel(ch) {
   channel = CHANNELS[ch] ? ch : 'email';
   $$('#channelSeg button').forEach((b) => b.classList.toggle('on', b.dataset.ch === channel));
   $('#subjectWrap').classList.toggle('hidden', channel === 'linkedin_note');
+  renderLimitSeg();
   $('#subject').placeholder = channel === 'email' ? 'sdr ramp question' : 'Optional (InMail subject)';
   regrade();
 }
@@ -231,8 +235,60 @@ const saveDraft = debounce(() => {
   const d = { channel, goal, followParent, checkinKey }; fields.forEach((f) => (d[f] = $('#' + f).value));
   research.work = $('#workSample').value;
   d.research = research;
+  d.savedAt = new Date().toISOString();
   set('draft', d);
 }, 250);
+
+/* Start fresh: after you send to the person in the Write tab, or when you come back to an old draft.
+   The old draft is kept so one click brings it back. */
+const FRESH_AFTER_H = 12;
+// Bruce's Buy Me a Coffee page. Empty hides the Settings item. Only opens when clicked; Coldbrew sends nothing.
+const COFFEE_URL = '';
+if (COFFEE_URL) { $('#coffeeBtn').href = COFFEE_URL; $('#coffeeItem').classList.remove('hidden'); }
+const normName = (s) => String(s || '').toLowerCase().replace(/[^a-z ]/g, '').replace(/\s+/g, ' ').trim();
+const sameName = (a, b) => { a = normName(a); b = normName(b); if (!a || !b) return false; if (a === b) return true; const [af, ...ar] = a.split(' '), [bf, ...br] = b.split(' '); return af === bf && ar.length && br.length && ar[ar.length - 1] === br[br.length - 1]; };
+function draftSnapshot() {
+  const d = { channel, goal, followParent, checkinKey }; fields.forEach((f) => (d[f] = $('#' + f).value));
+  research.work = $('#workSample').value; d.research = JSON.parse(JSON.stringify(research));
+  return d;
+}
+const draftEmpty = () => !fields.some((f) => $('#' + f).value.trim()) && !research.sources.length && !research.facts.length;
+function clearWrite() {
+  fields.forEach((f) => ($('#' + f).value = ''));
+  $('#workSample').value = '';
+  research = { sources: [], facts: [], work: '' };
+  followParent = null; checkinKey = null; setGoal('cold');
+  lastAI = null; $('#aiOut').classList.add('hidden'); $('#aiOut').innerHTML = '';
+  $('#grabInfo').textContent = '';
+  renderResearch(); renderFollowBanner(); regrade(); saveDraft();
+}
+async function startFresh(why, snap = draftSnapshot()) {
+  if (draftEmpty() && !snap.body && !snap.rName) return;
+  await set('prevDraft', snap);
+  clearWrite();
+  const who = snap.rName ? ` to ${esc(snap.rName)}` : '';
+  const bar = $('#freshBar');
+  bar.innerHTML = `${esc(why)} <a href="#" id="bringBack">Bring back your draft${who}</a>`;
+  bar.classList.remove('hidden');
+}
+function restoreDraft(d) {
+  fields.forEach((f) => ($('#' + f).value = d[f] || ''));
+  goal = GOALS[d.goal] ? d.goal : 'cold';
+  research = { sources: [], facts: [], work: '', ...(d.research || {}) }; $('#workSample').value = research.work || '';
+  const fp = d.followParent || null, ck = d.checkinKey || null; setGoal(goal); followParent = fp; checkinKey = ck;
+  setChannel(d.channel || 'email');
+  renderResearch(); renderFollowBanner(); regrade(); saveDraft();
+}
+$('#freshBar').addEventListener('click', async (e) => {
+  if (!e.target.closest('#bringBack')) return;
+  e.preventDefault();
+  const d = await get('prevDraft', null);
+  if (d) restoreDraft(d);
+  $('#freshBar').classList.add('hidden');
+});
+$('#newMsg').addEventListener('click', () => startFresh('Cleared for a new message.'));
+// Did you already send to the person in this draft (seen on LinkedIn, or logged) since you last touched it?
+const sentSince = (d) => !!(d && d.rName && log.some((e) => sameName(e.name, d.rName) && Date.parse(e.sentAt || e.lastTouchAt || 0) >= Date.parse(d.savedAt || 0) - 60000));
 
 function gradeColor(g) { return 'g' + (g === '-' ? 'F' : g); }
 function gradeVar(g) { return `var(--g-${(g === '-' ? 'f' : g).toLowerCase()})`; }
@@ -1284,6 +1340,8 @@ async function absorbSeen() {
     });
     watch = r.watch;
     await set('watch', watch);
+    const to = $('#rName').value.trim();
+    if (to && fresh.some((ev) => ['invite', 'message'].includes(ev.type) && sameName(ev.name, to))) setTimeout(() => startFresh(`Sent to ${to}, so the Write tab is clear for the next one.`), 4000);
     const c = r.changed;
     if (c.added || c.updated || c.replied) { await saveLog(log); refreshInsights(); if ($('#tab-log').classList.contains('on')) renderLog(); }
     renderWeek();
@@ -1630,7 +1688,7 @@ function fillSettings() {
   $('#stage').value = settings.stage || 'student';
   $('#ownBanned').value = (settings.ownBanned || []).join('\n');
   $('#offLimits').value = (settings.offLimits || []).join('\n');
-  $('#noteLimit').value = String(settings.noteLimit);
+  $('#noteLimit').value = String(settings.noteLimit); renderLimitSeg();
   $('#waitDays').value = String(settings.waitDays);
   $('#useInsights').checked = !!settings.useInsights;
   applyTheme(); applySize();
@@ -1688,7 +1746,18 @@ $('#toneQs').addEventListener('click', (e) => {
 });
 $('#ownBanned').addEventListener('input', debounce(() => { settings.ownBanned = lines($('#ownBanned').value); persist(); }, 300));
 $('#offLimits').addEventListener('input', debounce(() => { settings.offLimits = lines($('#offLimits').value); persist(); }, 300));
-$('#noteLimit').addEventListener('change', () => { settings.noteLimit = +$('#noteLimit').value; persist(); });
+$('#noteLimit').addEventListener('change', () => { settings.noteLimit = +$('#noteLimit').value; persist(); renderLimitSeg(); regrade(); });
+// Free or Premium, right next to the character count, for LinkedIn notes.
+function renderLimitSeg() {
+  const seg = $('#limitSeg'); if (!seg || !settings) return;
+  seg.classList.toggle('hidden', channel !== 'linkedin_note');
+  $$('#limitSeg button').forEach((b) => { const on = +b.dataset.lim === +settings.noteLimit; b.classList.toggle('on', on); b.setAttribute('aria-checked', String(on)); b.setAttribute('role', 'radio'); });
+}
+$('#limitSeg').addEventListener('click', (e) => {
+  e.preventDefault();
+  const b = e.target.closest('[data-lim]'); if (!b) return;
+  settings.noteLimit = +b.dataset.lim; $('#noteLimit').value = String(settings.noteLimit); persist(); renderLimitSeg(); regrade();
+});
 $('#waitDays').addEventListener('change', () => { settings.waitDays = +$('#waitDays').value; refreshInsights(); persist(); });
 $('#backupNudge').addEventListener('change', () => { settings.backupNudge = $('#backupNudge').checked; persist(); renderBackupLine(); });
 
@@ -1926,14 +1995,16 @@ function renderResearch() {
     const usable = f.verified || f.manual;
     const tag = f.manual ? '<span class="tag">you added</span>' : !f.verified ? '<span class="tag warnt">quote not found, skipped</span>'
       : f.hook === 'strong' ? '<span class="tag strong">strong hook</span>' : '';
+    const age = f.manual ? null : factAge(f.when, f.readAt);
+    const when = f.manual ? '' : age ? `<span class="tag when ${age.freshness}" title="The page said: ${esc(f.when)}">${esc(age.label)}</span>` : '<span class="tag when none">no date on the page</span>';
     return `<li class="${usable ? (f.checked ? 'on' : '') : 'bad'}" data-fact-row="${i}"><input type="checkbox" data-fact="${i}" ${f.checked && usable ? 'checked' : ''} ${usable ? '' : 'disabled'} aria-label="Use this fact">
-      <div><span class="t">${esc(f.fact)}</span>${tag}${f.quote ? `<q>${esc(f.quote)}</q>` : ''}</div><button class="x" data-rm-fact="${i}" aria-label="Remove fact">×</button></li>`;
+      <div><span class="t">${esc(f.fact)}</span>${when}${tag}${f.quote ? `<q>${esc(f.quote)}</q>` : ''}</div><button class="x" data-rm-fact="${i}" aria-label="Remove fact">×</button></li>`;
   }).join('');
   $('#writeVersionsBtn').textContent = `Write ${stylesFor(settings.styles, ctxNow().work, settings.tone || {}).length} versions from ${n ? n + ' checked fact' + (n === 1 ? '' : 's') : 'your notes'}`;
 }
 const saveResearch = () => { renderResearch(); regrade(); saveDraft(); };
 function addSource(src) {
-  research.sources.push(src);
+  research.sources.push({ at: new Date().toISOString(), ...src });
   if (research.sources.length > 5) research.sources.shift();
   saveResearch();
 }
@@ -2102,7 +2173,7 @@ async function syncWithPage() {
 async function autoResearch(pc, isNew) {
   const g = await runOnPage(grabResearch);
   if (!g || !g.ok) return;
-  research.sources.push({ label: g.label, url: g.url, text: g.text });
+  research.sources.push({ label: g.label, url: g.url, text: g.text, at: new Date().toISOString() });
   if (research.sources.length > 5) research.sources.shift();
   $('#resStatus').textContent = isNew ? `Loaded ${pc.name || 'this profile'}.` : 'Added their activity page as a source.';
   toast(isNew ? `Loaded ${pc.name || 'profile'}` : 'Added this page to research');
@@ -2148,8 +2219,16 @@ try { $('#appVersion').textContent = 'v' + ext.runtime.getManifest().version + '
   renderSpend();
   aiHint();
   updateBatchButtons();
-  const d = await get('draft', null);
-  if (d) { fields.forEach((f) => ($('#' + f).value = d[f] || '')); if (d.body || d.rName) $('#recipientBox').open = !!(d.rName || d.rCompany); }
+  let d = await get('draft', null);
+  const stale = d && d.savedAt && Date.now() - Date.parse(d.savedAt) > FRESH_AFTER_H * 3600000;
+  const sent = sentSince(d);
+  if (d && (sent || stale) && (d.body || d.rName || (d.research && d.research.facts && d.research.facts.length))) {
+    await set('prevDraft', d);
+    $('#freshBar').innerHTML = `${sent ? `You sent to ${esc(d.rName)}, so this is a fresh start.` : 'Fresh start.'} <a href="#" id="bringBack">Bring back your draft${d.rName ? ` to ${esc(d.rName)}` : ''}</a>`;
+    $('#freshBar').classList.remove('hidden');
+    d = { channel: d.channel };
+  }
+  if (d) fields.forEach((f) => ($('#' + f).value = d[f] || ''));
   if (d) { goal = GOALS[d.goal] ? d.goal : 'cold'; followParent = d.followParent || null; checkinKey = d.checkinKey || null; }
   if (d && d.research) { research = { sources: [], facts: [], work: '', ...d.research }; $('#workSample').value = research.work || ''; }
   const fp = followParent, ck = checkinKey; setGoal(goal); followParent = fp; checkinKey = ck;

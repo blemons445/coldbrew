@@ -483,3 +483,28 @@ body.popup .tabs button, body.panel .tabs button { padding: 6px 8px; font-size: 
 .ibox { font-weight: 500; color: var(--text); background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; line-height: 1.5; }
 .ibox ol { margin: 4px 0 6px; padding-left: 18px; }
 .ibox p { margin: 0; color: var(--muted); }
+.tag.when { background: color-mix(in srgb, var(--muted) 14%, transparent); color: var(--muted); }
+.tag.when.fresh, .tag.when.ongoing { background: color-mix(in srgb, var(--good, #7fb37f) 20%, transparent); color: var(--text); }
+.tag.when.old { background: color-mix(in srgb, var(--bad) 16%, transparent); color: var(--text); }
+.tag.when.none { font-style: italic; }
+
+/* Write tab: three steps */
+[hidden] { display: none !important; }
+.wtools { align-items: center; }
+.wtools .grow { flex: 1; }
+#grabInfo:empty { display: none; }
+#grabInfo { margin: -4px 0 0; }
+.wstep { display: flex; flex-direction: column; gap: 10px; padding: 12px; border: 1px solid var(--line); border-radius: var(--radius); background: color-mix(in srgb, var(--surface) 55%, transparent); }
+.wh { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 14px; font-weight: 700; color: var(--text); }
+.wn { display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: var(--accent); color: var(--bg, #1a1310); font-size: 11px; font-weight: 800; }
+.wstep details { background: var(--surface); }
+details.sub { padding: 6px 8px; }
+details.sub summary { font-weight: 600; font-size: 12px; }
+.wv { align-self: stretch; }
+.vtag { flex-direction: row; align-items: center; gap: 8px; }
+.vtag input { max-width: 160px; padding: 4px 8px; }
+.bodylabel { flex-direction: row; flex-wrap: wrap; justify-content: space-between; align-items: center; }
+.bodylabel textarea { flex-basis: 100%; }
+.seg.mini { padding: 2px; }
+.seg.mini button { flex: 0 0 auto; padding: 3px 8px; font-size: 11px; }
+.bodylabel #counter { position: static; }
