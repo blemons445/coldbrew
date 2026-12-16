@@ -208,6 +208,7 @@
         <button role="tab" data-pane="appearance">Appearance</button>
         <button role="tab" data-pane="data">Your data</button>
         <button role="tab" data-pane="help">Help</button>
+        <button role="tab" data-pane="support" class="supporttab hidden" id="supportTab">Support me</button>
       </nav>
       <p id="setNoHits" class="muted hidden">No settings match that. Try a different word.</p>
 
@@ -408,6 +409,15 @@
       </div>
 
       <!-- HELP -->
+      <div class="pane" data-pane="support" data-label="Support me">
+        <div class="sitem supportcard" id="coffeeItem" data-k="support me buy me a coffee tip donate">
+          <h3>Support me</h3>
+          <p>Coldbrew is free, and there's no paid version. If it got you a coffee chat, consider buying me the coffee. That's just good networking.</p>
+          <p class="muted small">I'm a student building this on my own. Support goes to my AI bills and more time on Coldbrew. Nothing is unlocked by paying, and Coldbrew never asks again.</p>
+          <a id="coffeeBtn" class="btn primary" href="#" target="_blank" rel="noopener">Buy me a coffee</a>
+        </div>
+      </div>
+
       <div class="pane" data-pane="help" data-label="Help">
         <div class="aboutcard sitem" data-k="about mission version coldbrew">
           <div class="row gap"><img src="icons/icon-48.png" alt="Coldbrew logo" width="40" height="40"><div><div class="aboutname"><b class="bcold">cold</b>brew <span class="muted small" id="appVersion"></span></div><div class="muted small">Cold outreach that warms up over time.</div></div></div>
@@ -420,11 +430,6 @@
           <h3>Report a problem</h3>
           <p class="muted small">Coldbrew is open source. Tell me what broke and I'll fix it. Don't include anyone's private messages.</p>
           <div class="row gap wrap"><a id="reportBtn" class="btn secondary sm" href="#" target="_blank" rel="noopener">Report on GitHub</a><a id="mailBtn" class="btn secondary sm hidden" href="#">Email me</a></div>
-        </div>
-        <div class="sitem hidden" id="coffeeItem" data-k="buy me a coffee tip support donate">
-          <h3>Buy me a coffee</h3>
-          <p class="muted small">Coldbrew is free, and there's no paid version. If it got you a coffee chat, consider buying me the coffee. That's just good networking.</p>
-          <div class="row gap wrap"><a id="coffeeBtn" class="btn secondary sm" href="#" target="_blank" rel="noopener">Buy me a coffee</a></div>
         </div>
         <div class="sitem" data-k="privacy policy data collected">
           <h3>Privacy</h3>

@@ -244,7 +244,7 @@ const saveDraft = debounce(() => {
 const FRESH_AFTER_H = 12;
 // Bruce's Buy Me a Coffee page. Empty hides the Settings item. Only opens when clicked; Coldbrew sends nothing.
 const COFFEE_URL = 'https://buymeacoffee.com/brucehinson';
-if (COFFEE_URL) { $('#coffeeBtn').href = COFFEE_URL; $('#coffeeItem').classList.remove('hidden'); }
+if (COFFEE_URL) { $('#coffeeBtn').href = COFFEE_URL; $('#supportTab').classList.remove('hidden'); }
 const normName = (s) => String(s || '').toLowerCase().replace(/[^a-z ]/g, '').replace(/\s+/g, ' ').trim();
 const sameName = (a, b) => { a = normName(a); b = normName(b); if (!a || !b) return false; if (a === b) return true; const [af, ...ar] = a.split(' '), [bf, ...br] = b.split(' '); return af === bf && ar.length && br.length && ar[ar.length - 1] === br[br.length - 1]; };
 function draftSnapshot() {
@@ -1996,7 +1996,7 @@ function renderResearch() {
     const tag = f.manual ? '<span class="tag">you added</span>' : !f.verified ? '<span class="tag warnt">quote not found, skipped</span>'
       : f.hook === 'strong' ? '<span class="tag strong">strong hook</span>' : '';
     const age = f.manual ? null : factAge(f.when, f.readAt);
-    const when = f.manual ? '' : age ? `<span class="tag when ${age.freshness}" title="The page said: ${esc(f.when)}">${esc(age.label)}</span>` : '<span class="tag when none">no date on the page</span>';
+    const when = f.manual ? '' : age ? `<span class="tag when ${age.freshness}" title="The page said: ${esc(f.when)}">${esc(age.ongoing || age.freshness === 'ongoing' ? age.label : `${age.date} · ${age.label}`)}</span>` : '<span class="tag when none">no date on the page</span>';
     return `<li class="${usable ? (f.checked ? 'on' : '') : 'bad'}" data-fact-row="${i}"><input type="checkbox" data-fact="${i}" ${f.checked && usable ? 'checked' : ''} ${usable ? '' : 'disabled'} aria-label="Use this fact">
       <div><span class="t">${esc(f.fact)}</span>${when}${tag}${f.quote ? `<q>${esc(f.quote)}</q>` : ''}</div><button class="x" data-rm-fact="${i}" aria-label="Remove fact">×</button></li>`;
   }).join('');

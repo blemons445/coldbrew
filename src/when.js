@@ -32,18 +32,18 @@ export function factDate(when, readAt) {
     const u = rel[2].replace(/s$/, '').replace(/^(hr|wk|yr)$/, '$1');
     const k = UNIT[u] != null ? u : UNIT[rel[2]] != null ? rel[2] : null;
     if (k == null) return null;
-    return { at: new Date(base - +rel[1] * UNIT[k] * DAY), ongoing: false };
+    return { at: new Date(base - +rel[1] * UNIT[k] * DAY), ongoing: false, rel: true, unit: UNIT[k] };
   }
   // A range: "Mar 2024 - Present" is ongoing since its start, "Jan 2022 - Jun 2023" ended at its end.
   const parts = w.split(/\s*(?:-|–|—|\bto\b)\s*/i).filter(Boolean);
   if (parts.length === 2) {
     const start = parseDate(parts[0]);
-    if (/present|now|current/i.test(parts[1])) return start ? { at: start, ongoing: true } : null;
+    if (/present|now|current/i.test(parts[1])) return start ? { at: start, ongoing: true, month: true } : null;
     const end = parseDate(parts[1].replace(/·.*$/, ''));
-    return end ? { at: end, ongoing: false, ended: true } : null;
+    return end ? { at: end, ongoing: false, ended: true, month: !/\d{1,2},? \d{4}|\d{4}-\d{2}-\d{2}/.test(parts[1]) } : null;
   }
   const one = parseDate(w.replace(/·.*$/, ''));
-  return one ? { at: one, ongoing: false } : null;
+  return one ? { at: one, ongoing: false, month: !/\d{1,2},? \d{4}|\d{4}-\d{2}-\d{2}|\d{1,2}\/\d{1,2}\//.test(w) } : null;
 }
 
 function span(days) {
@@ -64,5 +64,9 @@ export function factAge(when, readAt, now = Date.now()) {
   const label = d.ongoing ? `since ${d.at.toLocaleDateString('en-US', { month: 'short', year: 'numeric' })} (${s === 'today' ? 'just started' : s})`
     : d.ended ? `ended ${s === 'today' ? 'recently' : s + ' ago'}` : s === 'today' ? 'today' : `${s} ago`;
   const age = d.ongoing ? 0 : days;
-  return { label, days, freshness: d.ongoing ? 'ongoing' : age <= 31 ? 'fresh' : age <= 183 ? 'recent' : 'old' };
+  // The date itself. Relative times ("2w", "3mo") are LinkedIn's rounding, so those get "about".
+  const approx = d.rel && d.unit >= 7;
+  const fmt = d.month || (d.rel && d.unit >= 30) ? { month: 'short', year: 'numeric' } : { month: 'short', day: 'numeric', year: 'numeric' };
+  const date = /^\s*\d{4}\s*$/.test(when) ? String(when).trim() : (approx ? 'about ' : '') + d.at.toLocaleDateString('en-US', fmt);
+  return { label, date, days, freshness: d.ongoing ? 'ongoing' : age <= 31 ? 'fresh' : age <= 183 ? 'recent' : 'old' };
 }

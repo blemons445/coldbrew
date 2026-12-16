@@ -508,3 +508,9 @@ details.sub summary { font-weight: 600; font-size: 12px; }
 .seg.mini { padding: 2px; }
 .seg.mini button { flex: 0 0 auto; padding: 3px 8px; font-size: 11px; }
 .bodylabel #counter { position: static; }
+.stabs .supporttab:not(.on) { color: var(--accent); font-weight: 700; border: 1px solid var(--accent); }
+.supportcard { border: 1px solid var(--accent); border-radius: var(--radius); padding: 14px; background: var(--accent-soft); }
+.supportcard p { margin: 0 0 8px; }
+.supportcard .btn { align-self: flex-start; }
+.tag.when { text-transform: none; letter-spacing: 0; font-weight: 600; }
+.tag.when { white-space: nowrap; display: inline-block; }

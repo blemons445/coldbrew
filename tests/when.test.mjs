@@ -26,3 +26,12 @@ test('the writer is told how old a fact is, and old ones are flagged', () => {
   assert.equal(ageNote({ when: '', readAt: read }), '');
   assert.match(ageNote({ when: '2yr', readAt: read }), /^ \[old, /);
 });
+
+test('each fact also shows the actual date', () => {
+  const r = '2026-12-16T12:00:00Z', n = Date.parse(r);
+  assert.equal(factAge('5d', r, n).date, 'Dec 11, 2026');
+  assert.equal(factAge('2w', r, n).date, 'about Dec 2, 2026');
+  assert.equal(factAge('3mo', r, n).date, 'about Sep 2026');
+  assert.equal(factAge('Jan 5, 2025', r, n).date, 'Jan 5, 2025');
+  assert.equal(factAge('2019', r, n).date, '2019');
+});
