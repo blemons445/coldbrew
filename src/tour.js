@@ -23,6 +23,34 @@ const STOPS = [
   ['settings', 'Settings', 'Your AI, your banned phrases, backups, and Your numbers: what actually gets you replies.'],
 ];
 
+// Spotlight: dims the whole window except the tab the tour is talking about, with a small arrow pointing at it.
+function spotlight(tab) {
+  let sp = document.getElementById('tourSpot');
+  cancelAnimationFrame(spotlight.raf);
+  const target = tab && document.querySelector(`header.top [data-tab="${tab}"]`);
+  if (!target) { if (sp) sp.remove(); return; }
+  if (!sp) {
+    sp = document.createElement('div'); sp.id = 'tourSpot'; sp.className = 'tourspot'; sp.setAttribute('aria-hidden', 'true');
+    sp.innerHTML = '<div class="tourarrow"></div>';
+    document.body.appendChild(sp);
+  }
+  // Follow the tab every frame, so it stays put when the header shifts (opening Settings, resizing, the counts loading).
+  let last = '';
+  const place = () => {
+    // The text-size setting zooms the page; the box is positioned in zoomed pixels, so undo it here.
+    const z = parseFloat(document.documentElement.style.zoom) || 1;
+    const b = target.getBoundingClientRect(), pad = 6;
+    const r = { top: b.top / z, left: b.left / z, width: b.width / z, height: b.height / z };
+    const key = [r.top, r.left, r.width, r.height].join();
+    if (key !== last) {
+      last = key;
+      Object.assign(sp.style, { top: r.top - pad + 'px', left: r.left - pad + 'px', width: r.width + pad * 2 + 'px', height: r.height + pad * 2 + 'px' });
+    }
+    spotlight.raf = requestAnimationFrame(place);
+  };
+  place();
+}
+
 export function startTour({ settings, save, showTab, openPane, providers, onProvider, onDone, wantsDemo, onDemo, onDemoEnd }) {
   let demo = !!wantsDemo;
   let loadedDemo = false;
@@ -93,12 +121,14 @@ export function startTour({ settings, save, showTab, openPane, providers, onProv
     el.innerHTML = `<div class="cstep">${i + 1} of ${STOPS.length}</div><b>${name}</b><p>${text}</p>
       <div class="row gap"><a href="#" data-c="end" class="muted small">End tour</a><span style="flex:1"></span>${i ? '<button class="secondary sm" type="button" data-c="back">Back</button>' : ''}<button class="primary sm" type="button" data-c="next">${last ? 'Done' : 'Next'}</button></div>`;
     document.querySelectorAll('header.top [data-tab]').forEach((b) => b.classList.toggle('pulse', b.dataset.tab === tab));
+    spotlight(tab);
     el.onclick = async (e) => {
       const c = e.target.closest('[data-c]'); if (!c) return;
       e.preventDefault();
       if (c.dataset.c === 'back') return coach(i - 1);
       if (c.dataset.c === 'next' && !last) return coach(i + 1);
       document.querySelectorAll('.pulse').forEach((b) => b.classList.remove('pulse'));
+      spotlight(null);
       const hadDemo = loadedDemo;
       await clearDemo();
       if (c.dataset.c === 'next' && last) {
