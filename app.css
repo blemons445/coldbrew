@@ -549,3 +549,5 @@ body.popup .findit, body.panel .findit { right: 12px; bottom: 12px; padding: 8px
 .findlist button:hover, .findlist button:focus-visible { background: var(--accent-soft); }
 .findlist li:first-child button { background: var(--surface-2); }
 .findlist button { align-items: flex-start; }
+.coach { max-height: calc(100vh - 36px); overflow-y: auto; }
+.coach.attop { bottom: auto; top: 18px; }

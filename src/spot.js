@@ -10,7 +10,8 @@ export function boxOf(el, pad = 6) {
 
 let raf = 0;
 // Put the spotlight on target (or remove it with null). ping makes the ring blink.
-export function spotOn(target, ping = false) {
+// onMove(box, viewportHeight) runs whenever the target moves, so the tour card can get out of its way.
+export function spotOn(target, ping = false, onMove = null) {
   let sp = document.getElementById('tourSpot');
   cancelAnimationFrame(raf);
   if (!target) { if (sp) sp.remove(); return; }
@@ -31,6 +32,7 @@ export function spotOn(target, ping = false) {
       // Near the bottom of the window, the arrow goes above and points down.
       const z = parseFloat(document.documentElement.style.zoom) || 1;
       sp.classList.toggle('up', r.top + r.height > window.innerHeight / z - 70);
+      if (onMove) onMove(r, window.innerHeight / z);
     }
     raf = requestAnimationFrame(place);
   };
@@ -40,16 +42,18 @@ export function spotOn(target, ping = false) {
 // Open any closed sections around el and scroll it into view.
 export function reveal(el) {
   for (let d = el.closest('details:not([open])'); d; d = d.parentElement && d.parentElement.closest('details:not([open])')) d.open = true;
-  el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  // Bring it near the top (below the header), so the tour card at the bottom never sits on it.
+  el.style.scrollMarginTop = '110px';
+  el.scrollIntoView({ block: 'start', behavior: 'smooth' });
 }
 
 let backTimer = 0;
 // Reveal el, spotlight it for ms, then hand back to then() (or clear).
-export function pointAt(el, ms = 3000, then = null) {
+export function pointAt(el, ms = 3000, then = null, onMove = null) {
   clearTimeout(backTimer);
   reveal(el);
   backTimer = setTimeout(() => {
-    spotOn(el, true);
+    spotOn(el, true, onMove);
     backTimer = setTimeout(() => (then ? then() : spotOn(null)), ms);
   }, 450);
 }

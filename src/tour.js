@@ -54,10 +54,15 @@ const STOPS = [
 
 // "{Grade my message|#aiBtn}" in a tour step becomes a chip that looks like the button; tapping it points at the real one.
 const stepHTML = (t) => t.replace(/\{([^|}]+)\|([^}]+)\}/g, (_, label, sel) => `<button type="button" class="cref" data-c="show" data-sel="${esc(sel)}" title="Show me where">${esc(label)}</button>`);
+// Keep the tour card on the other half of the window from whatever is lit up.
+function dodge(r, vh) {
+  const card = document.getElementById('coach'); if (!card) return;
+  card.classList.toggle('attop', r.top + r.height / 2 > vh / 2);
+}
 function showMe(sel) {
   const el = [...document.querySelectorAll(sel)].find((x) => !x.closest('[hidden]'));
   if (!el) return false;
-  pointAt(el, 3000, () => spotOn(spotlight.tabEl));
+  pointAt(el, 3000, () => spotOn(spotlight.tabEl, false, dodge), dodge);
   return true;
 }
 
@@ -66,7 +71,8 @@ function spotlight(tab) {
   cancelPoint();
   const target = tab && (tab.startsWith('#') ? document.querySelector(tab) : document.querySelector(`header.top [data-tab="${tab}"]`));
   spotlight.tabEl = target;
-  spotOn(target);
+  if (!target) { const card = document.getElementById('coach'); if (card) card.classList.remove('attop'); }
+  spotOn(target, false, dodge);
 }
 
 export function startTour({ settings, save, showTab, openPane, providers, onProvider, onDone, wantsDemo, onDemo, onDemoEnd }) {
