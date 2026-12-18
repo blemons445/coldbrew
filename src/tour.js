@@ -15,12 +15,34 @@ export const surveyLink = (answer) => {
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
+// Each stop: [tab, name, what it does for you, a few short steps].
 const STOPS = [
-  ['today', 'Today', 'Who is worth reaching out to, and why. People waiting on your reply come first, then a few ideas. Not worth it hides one until something new happens. The number on the icon is how many people are waiting on you.'],
-  ['grade', 'Write', 'Write or paste a message. Quick checks run as you type. Grade my message gives you a score, at most three fixes, and a rewrite. Tap an underlined fact to see where it came from.'],
-  ['log', 'Log', "Everything you've sent. One tap marks Replied, Accepted, Chat booked, or No reply. Drop your LinkedIn export here any time."],
-  ['network', 'Network', 'Everyone who wrote back. Notes, check-in reminders based on how close you are, and coffee chat prep and debrief.'],
-  ['settings', 'Settings', 'Your AI, your banned phrases, backups, and Your numbers: what actually gets you replies.'],
+  ['today', 'Today', 'Who to reach out to today, and why.', [
+    'People waiting on your reply come first. Reply sets up your answer.',
+    'Below them, a few people worth a nudge, each with the reason.',
+    'Not worth it hides someone until something new happens.',
+  ]],
+  ['grade', 'Write', 'Write messages that sound like you and get replies.', [
+    'Pick what you\'re sending and your goal.',
+    'Open their LinkedIn profile and click Grab this page, then Find facts. Every fact is quoted and dated.',
+    'Write versions drafts a few options. Grade my message scores yours with up to three fixes.',
+    'Copy it and send it yourself. Coldbrew never sends for you.',
+  ]],
+  ['log', 'Log', 'Everything you\'ve sent, tracked for you.', [
+    'LinkedIn sends are logged when you click Send there.',
+    'One tap marks Replied, Accepted, Chat booked, or No reply.',
+    'Import your LinkedIn export to bring in your past messages.',
+  ]],
+  ['network', 'Network', 'The people who wrote back, so nobody goes cold.', [
+    'Keep notes on each person.',
+    'Check-in reminders spaced by how close you are.',
+    'Prep before a coffee chat, and a quick debrief after.',
+  ]],
+  ['settings', 'Settings', 'Make Coldbrew yours.', [
+    'You: about you and a few writing samples, so drafts sound like you.',
+    'AI: pick your AI. Your key stays in this browser.',
+    'Your data: Your numbers shows what actually gets you replies.',
+  ]],
 ];
 
 // Spotlight: dims the whole window except the tab the tour is talking about, with a small arrow pointing at it.
@@ -113,12 +135,12 @@ export function startTour({ settings, save, showTab, openPane, providers, onProv
     coach(0);
   }
   function coach(i) {
-    const [tab, name, text] = STOPS[i];
+    const [tab, name, lead, steps] = STOPS[i];
     showTab(tab); if (tab === 'settings') openPane('data');
     let el = document.getElementById('coach');
     if (!el) { el = document.createElement('div'); el.id = 'coach'; el.className = 'coach'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-live', 'polite'); document.body.appendChild(el); }
     const last = i === STOPS.length - 1;
-    el.innerHTML = `<div class="cstep">${i + 1} of ${STOPS.length}</div><b>${name}</b><p>${text}</p>
+    el.innerHTML = `<div class="cstep">${i + 1} of ${STOPS.length}</div><b>${name}</b><p class="clead">${lead}</p><ol class="csteps">${steps.map((t) => `<li>${t}</li>`).join('')}</ol>
       <div class="row gap"><a href="#" data-c="end" class="muted small">End tour</a><span style="flex:1"></span>${i ? '<button class="secondary sm" type="button" data-c="back">Back</button>' : ''}<button class="primary sm" type="button" data-c="next">${last ? 'Done' : 'Next'}</button></div>`;
     document.querySelectorAll('header.top [data-tab]').forEach((b) => b.classList.toggle('pulse', b.dataset.tab === tab));
     spotlight(tab);

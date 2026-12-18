@@ -521,3 +521,7 @@ details.sub summary { font-weight: 600; font-size: 12px; }
 .tourarrow { position: absolute; left: 50%; top: calc(100% + 10px); width: 0; height: 0; margin-left: -11px; border: 11px solid transparent; border-bottom: 16px solid var(--band-on); border-top: 0; animation: tourbob 1.2s ease-in-out infinite; filter: drop-shadow(0 2px 4px rgba(0,0,0,.4)); }
 @keyframes tourbob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(6px); } }
 @media (prefers-reduced-motion: reduce) { .tourarrow { animation: none; } .tourspot { transition: none; } }
+.coach .clead { margin: 2px 0 2px; font-weight: 600; }
+.coach .csteps { margin: 2px 0 8px; padding-left: 20px; display: flex; flex-direction: column; gap: 4px; }
+.coach .csteps li { padding-left: 2px; }
+.coach .csteps li::marker { color: var(--band-on); font-weight: 800; }
