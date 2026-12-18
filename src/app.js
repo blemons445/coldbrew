@@ -179,6 +179,17 @@ if (isPanel) {
   $('#openFull').textContent = '×';
   $('#openFull').title = 'Close panel';
   $('#openFull').setAttribute('aria-label', 'Close panel');
+  // Swap the drawer to the other side of LinkedIn, so the chat or profile you're on stays in view.
+  const dock = document.createElement('button');
+  dock.id = 'dockBtn'; dock.type = 'button'; dock.className = 'iconbtn';
+  dock.title = 'Move Coldbrew to the other side'; dock.setAttribute('aria-label', 'Move Coldbrew to the other side');
+  dock.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 7h13M7 7l3-3M7 7l3 3M17 17H4m13 0l-3-3m3 3l-3 3"/></svg>';
+  $('#openFull').before(dock);
+  dock.addEventListener('click', async () => {
+    settings.drawerSide = settings.drawerSide === 'left' ? 'right' : 'left';
+    await saveSettings(settings);
+    toast(settings.drawerSide === 'left' ? 'Coldbrew moved to the left. LinkedIn chats stay in view on the right.' : 'Coldbrew moved back to the right.');
+  });
 }
 $('#openFull').addEventListener('click', () => {
   if (isPanel) { portReady().then(() => port.postMessage({ event: 'close' })); return; }

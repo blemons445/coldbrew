@@ -50,6 +50,7 @@ export const DEFAULT_SETTINGS = {
   autoFacts: true,
   savePhotos: true,
   showTab: true,
+  drawerSide: 'right',
   watchSends: true,
   weeklyLimit: 100,
   styles: ['funny', 'work'],

@@ -26,6 +26,10 @@
         .drawer { position: fixed; top: 0; right: 0; height: 100vh; width: 440px; max-width: 100vw; z-index: 2147483001;
           transform: translateX(105%); transition: transform .22s ease; box-shadow: -6px 0 24px rgba(0,0,0,.22); background: #f6eee3; }
         .drawer.open { transform: translateX(0); }
+        .drawer.left { right: auto; left: 0; transform: translateX(-105%); box-shadow: 6px 0 24px rgba(0,0,0,.22); }
+        .drawer.left.open { transform: translateX(0); }
+        .tab.left { right: auto; left: 0; border-radius: 8px 0 0 8px; }
+        .tab.left:hover { padding-right: 7px; padding-left: 10px; }
         iframe { border: 0; width: 100%; height: 100%; display: block; color-scheme: normal; }
         @media (prefers-color-scheme: dark) { .drawer:not(.cream) { background: #2a1a10; } }
         .drawer.espresso { background: #2a1a10; }
@@ -89,7 +93,9 @@
     if (e.altKey && !e.ctrlKey && !e.metaKey && (e.key === 'g' || e.key === 'G')) { e.preventDefault(); toggle(); }
   }, true);
 
-  const theme = (s) => { if (!host) return; const t = (s && s.theme) || 'auto'; drawer.classList.toggle('espresso', t === 'espresso'); drawer.classList.toggle('cream', t === 'cream'); shadow.querySelector('.tab').classList.toggle('espresso', t === 'espresso'); };
+  // Which side the drawer opens on. Left keeps LinkedIn's chat windows (bottom right) in view.
+  const side = (s) => { if (!host) return; const left = (s && s.drawerSide) === 'left'; drawer.classList.toggle('left', left); shadow.querySelector('.tab').classList.toggle('left', left); };
+  const theme = (s) => { if (!host) return; side(s); const t = (s && s.theme) || 'auto'; drawer.classList.toggle('espresso', t === 'espresso'); drawer.classList.toggle('cream', t === 'cream'); shadow.querySelector('.tab').classList.toggle('espresso', t === 'espresso'); };
   api.storage.local.get('settings').then((r) => {
     const s = (r && r.settings) || {};
     if (s.showTab === false) return;
