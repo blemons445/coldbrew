@@ -1,6 +1,18 @@
 // First-run tutorial: five setup steps, then a short tour of each tab.
 // Everything here only writes to your own settings. Skip it any time; replay it from Settings › Help.
 
+// Optional "Where did you find Coldbrew?" at the end of the tour. Picking an answer opens Bruce's Google Form
+// in a new tab with that answer filled in; the person presses Submit there. Coldbrew itself sends nothing.
+// Empty url hides the question. entry is the form field id from a Google Forms pre-filled link (entry.123...).
+export const SURVEY = { url: '', entry: '' };
+const FOUND = ['LinkedIn post', 'A friend', 'A class or professor', 'TikTok', 'Search', 'Somewhere else'];
+export const surveyLink = (answer) => {
+  if (!SURVEY.url) return '';
+  const u = new URL(SURVEY.url);
+  if (SURVEY.entry && answer) { u.searchParams.set('usp', 'pp_url'); u.searchParams.set(SURVEY.entry, answer); }
+  return u.toString();
+};
+
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 const STOPS = [
@@ -90,8 +102,22 @@ export function startTour({ settings, save, showTab, openPane, providers, onProv
       const hadDemo = loadedDemo;
       await clearDemo();
       if (c.dataset.c === 'next' && last) {
-        el.innerHTML = `<div class="steep"><b>Now let it steep.</b><p>${hadDemo ? 'The sample people are cleared, so this is all yours now. ' : ''}Write one message today. Coldbrew handles the remembering.</p></div>`;
-        setTimeout(() => { el.remove(); showTab('today'); onDone && onDone(); }, 2200);
+        const steep = `<b>Now let it steep.</b><p>${hadDemo ? 'The sample people are cleared, so this is all yours now. ' : ''}Write one message today. Coldbrew handles the remembering.</p>`;
+        if (!SURVEY.url) {
+          el.innerHTML = `<div class="steep">${steep}</div>`;
+          setTimeout(() => { el.remove(); showTab('today'); onDone && onDone(); }, 2200);
+          return;
+        }
+        el.innerHTML = `<div class="steep">${steep}</div>
+          <p class="tq">One last thing, and it's optional: where did you find Coldbrew?</p>
+          <div class="fchips found">${FOUND.map((f) => `<a class="btn secondary sm" href="${esc(surveyLink(f))}" target="_blank" rel="noopener" data-c="found">${esc(f)}</a>`).join('')}</div>
+          <p class="muted small">Opens a one-question Google Form with your answer filled in. You press Submit there, and it's anonymous. Coldbrew doesn't send anything.</p>
+          <div class="row gap"><span style="flex:1"></span><button class="primary sm" type="button" data-c="close">Skip</button></div>`;
+        el.onclick = (ev) => {
+          const b = ev.target.closest('[data-c]'); if (!b) return;
+          if (b.dataset.c === 'close') ev.preventDefault();
+          setTimeout(() => { el.remove(); showTab('today'); onDone && onDone(); }, b.dataset.c === 'found' ? 300 : 0);
+        };
       } else { el.remove(); showTab('today'); onDone && onDone(); }
     };
     el.querySelector('.primary').focus();

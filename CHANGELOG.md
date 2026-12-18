@@ -6,6 +6,7 @@ Newest first. Each version has a short store version (paste into the Firefox add
 
 ### Short version for the stores
 
+- Fixed: Today no longer lists sign-offs ("best of luck", "reach out anytime") or chats you already booked as waiting on you. When it isn't sure, it asks you instead of guessing, and learns from your answer.
 - New: Help me reply. In a LinkedIn chat, one click reads the conversation and writes replies in your tone. You copy, paste and send.
 - New: set your tone once (humor, formality, warmth, directness, length), and every grade and draft follows it.
 - New: Reply to them goal, and the goals now follow the order outreach happens.
@@ -42,6 +43,7 @@ Newest first. Each version has a short store version (paste into the Firefox add
 - Support me: a Buy me a coffee link with its own Settings tab. Coldbrew is still free.
 - New banned phrase: "so happy to connect" and its cousins. Open with your reason instead.
 - Ending a connection note with "would love to connect" now costs a few points, with better endings suggested.
+- Today only lists people who really need a reply. Sign-offs and booked chats drop off, "happy to connect" becomes an idea to ask for a chat, and when Coldbrew isn't sure it asks you (Needs a reply / No, just a sign-off) and learns the line.
 - How you write has three separate boxes, one sample each, so a comment and a long post don't blur together. An i button explains what to paste.
 - Connection requests from profiles and from My Network are each counted once. Notes are saved, and every request shows up in your Log.
 - The weekly count is a plain count. LinkedIn doesn't publish a weekly limit, so Coldbrew doesn't invent one.

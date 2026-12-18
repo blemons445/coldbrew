@@ -15,6 +15,34 @@ const QUESTION = /\?\s*($|\n|[A-Z])/;
 const OFFER = /happy to (chat|help|connect|talk|meet|share|introduce)|let me know|feel free to|send (me )?(over )?your (resume|cv)|grab (a )?(coffee|call)|hop on a (call|quick)|calendly|my calendar|find a time|set up a (call|time)|introduce you|refer you|referral/i;
 export const signals = (text = '') => ({ question: QUESTION.test(text) || /\?$/.test(text.trim()), offer: OFFER.test(text) });
 
+// Does their last message need an answer? Bruce's rule: if it takes human judgment, ask instead of guessing.
+//   reply:   a direct question, or a concrete next step ("send me your resume", "what times work", "happy to chat")
+//   booked:  the chat is already set ("just accepted", "looking forward to it"); the chat card covers it
+//   connect: "happy to connect" after a networking note; not a to-do, but a chance to ask for a chat
+//   open:    a door left open ("reach out anytime", "best of luck", "have a great weekend"); no reply needed
+//   unsure:  none of the above; Today asks you
+const OPEN_ASK = /\b(let me know|feel free to (reach out|ask|message)|reach out|don'?t hesitate to (reach out|ask|contact))\b[^.!?\n]*\b(questions?|anything( else)?|need anything|help)\b[^.!?\n]*[.!?]?/gi;
+const NEXT_STEP = /\b(send (me |over )?(over )?your (resume|cv)|calendly|my calendar|find a time|what times?|which (day|time)|when (are you|works|would|is good)|are you (free|available)|your availability|set up a (call|time|chat)|grab (a )?(coffee|call)|hop on a (call|quick)|introduce you to|connect you with|refer you|put in a (good )?word|happy to (chat|talk|meet|hop|grab|share more|set up)|could you|can you|would you (be able|mind|like|want)|please (send|share|fill)|let me know (when|what|which|a time|if (that|this|tuesday|monday|wednesday|thursday|friday) works))\b/i;
+const BOOKED = /\b(just accepted|accepted (the|your) (invite|invitation|meeting)|looking forward to (it|chatting|talking|speaking|meeting|our|seeing|catching up|the call|the chat)|see you (then|soon|on|tomorrow|next|monday|tuesday|wednesday|thursday|friday)|talk (to you )?(then|tomorrow|on (monday|tuesday|wednesday|thursday|friday))|updated the invite|sent (you )?(an|the) invite|calendar invite|(is|are|got us) booked)\b/i;
+const CONNECT = /\b((so |really )?(happy|glad|great|nice|excited) to (be )?connect(ed)?|thanks? (you )?for (connecting|the connection|reaching out|the add)|great connecting)\b/i;
+const SIGNOFF = /\b(congrat\w*|best of luck|good luck|best wishes|have a (great|good|nice|wonderful|fun|happy)|enjoyed (chatting|talking|our|the|meeting)|thanks|thank you|appreciate|you'?re welcome|no problem|happy to help|glad (i could|to help)|feel free|reach out (any ?time|whenever|if)|don'?t hesitate|let me know if|keep in touch|stay in touch|cheers|sounds (good|great)|will do|awesome|perfect|take care|all the best|merry|happy holidays)\b/i;
+const lastLine = (t) => t.replace(/\s+/g, ' ').trim().split(/(?<=[.!?])\s+/).filter(Boolean).pop() || '';
+const learnKey = (t = '') => lastLine(t).toLowerCase().replace(/[^a-z ]/g, '').replace(/\s+/g, ' ').trim().slice(0, 120);
+export function readTheirs(text = '', learned = {}) {
+  const t = String(text || '').trim();
+  if (!t || t === '(attachment)') return 'unsure';
+  const k = learnKey(t);
+  if (k && (learned.reply || []).includes(k)) return 'reply';
+  if (k && (learned.open || []).includes(k)) return 'open';
+  const rest = t.replace(OPEN_ASK, ' ');
+  if (/\?/.test(rest) || NEXT_STEP.test(rest)) return 'reply';
+  if (BOOKED.test(t)) return 'booked';
+  if (CONNECT.test(t) && t.length < 220) return 'connect';
+  if (SIGNOFF.test(t) || OPEN_ASK.test(t)) return 'open';
+  return 'unsure';
+}
+export { learnKey };
+
 const days = (iso, now) => { const t = Date.parse(iso || ''); return Number.isFinite(t) ? Math.floor((now - t) / DAY) : Infinity; };
 const ago = (d) => d === 0 ? 'today' : d === 1 ? 'yesterday' : d < 14 ? `${d} days ago` : d < 60 ? `${Math.round(d / 7)} weeks ago` : `${Math.round(d / 30)} months ago`;
 const span = (d) => d < 60 ? `${Math.round(d / 7)} weeks` : d < 365 ? `${Math.round(d / 30)} months` : 'over a year';
@@ -39,7 +67,7 @@ export function kindFactor(prefs = {}, kind) {
 }
 
 // threads: { key: thread } from the LinkedIn import. people: saved people. net: buildNetwork(). log: entries.
-export function suggestions({ threads = {}, people = {}, net = [], log = [], prefs = {}, dismissed = {}, now = Date.now(), chatStage }) {
+export function suggestions({ threads = {}, people = {}, net = [], log = [], prefs = {}, dismissed = {}, verdicts = {}, now = Date.now(), chatStage }) {
   const out = new Map(); // one suggestion per person, the strongest reason wins
   const put = (s) => {
     const dis = dismissed[s.key];
@@ -60,22 +88,30 @@ export function suggestions({ threads = {}, people = {}, net = [], log = [], pre
     put({ key: p.key, kind: 'chat', stage: st, name: p.name, company: p.company, reason, weight: 200, strong: true, action: 'open' });
   }
 
-  // 2. Their turn is over, it's yours: they wrote last.
+  // 2. They wrote last. Only a message that needs an answer is a to-do; a sign-off or a booked chat isn't.
   for (const t of Object.values(threads)) {
     if (t.lastFromYou || !t.lastTheirsAt) continue;
     const d = days(t.lastTheirsAt, now);
+    const v = verdicts[t.key];
+    const said = v && v.at === t.lastTheirsAt ? (v.needs ? 'reply' : 'open') : null;
+    const kind = said || readTheirs(t.lastTheirsBody, prefs.learned);
     const sig = signals(t.lastTheirsBody);
-    const what = sig.offer ? 'offered to help' : sig.question ? 'asked you something' : 'wrote back';
     const quote = snippet(t.lastTheirsBody);
-    if (d <= WINDOWS.reply) {
-      put({ key: t.key, kind: 'reply', name: t.name, company: t.company, url: t.url, conv: t.conv, activityAt: t.lastTheirsAt,
-        reason: `${firstName(t.name)} ${what} ${ago(d)} and hasn't heard back.`, quote,
+    const base = { key: t.key, name: t.name, company: t.company, url: t.url, conv: t.conv, activityAt: t.lastTheirsAt, quote };
+    if (kind === 'reply') {
+      const what = sig.question ? 'asked you something' : 'offered a next step';
+      if (d <= WINDOWS.reply) put({ ...base, kind: 'reply', reason: `${firstName(t.name)} ${said ? 'wrote' : what} ${ago(d)} and hasn't heard back.`,
         weight: 120 - d * 3 + (sig.offer ? 30 : 0) + (sig.question ? 20 : 0) + Math.min(t.turns || 0, 6) * 2, strong: true, action: 'reply' });
-    } else if (d <= WINDOWS.lateReply && (sig.offer || sig.question)) {
-      put({ key: t.key, kind: 'late_reply', name: t.name, company: t.company, url: t.url, conv: t.conv, activityAt: t.lastTheirsAt,
-        reason: `${firstName(t.name)} ${what} ${ago(d)}. Still worth answering, with a short apology for the wait.`, quote,
+      else if (d <= WINDOWS.lateReply) put({ ...base, kind: 'late_reply', reason: `${firstName(t.name)} ${what} ${ago(d)}. Still worth answering, with a short apology for the wait.`,
         weight: 45 - (d - WINDOWS.reply) * 0.5 + (sig.offer ? 15 : 0), action: 'reply' });
+    } else if (kind === 'connect' && d <= WINDOWS.reply) {
+      put({ ...base, kind: 'connect', reason: `${firstName(t.name)} said they're glad to connect. No reply needed, but if you want more than a connection, ask for a 15-minute chat.`,
+        weight: 30 - d, action: 'reply' });
+    } else if (kind === 'unsure' && d <= WINDOWS.reply) {
+      put({ ...base, kind: 'ask', reason: `Does ${firstName(t.name)} need a reply? Coldbrew isn't sure, so it's asking instead of guessing.`,
+        weight: 60 - d * 2, action: 'ask', askAt: t.lastTheirsAt, body: t.lastTheirsBody });
     }
+    // booked and open: nothing to do today. They come back later as a good check-in.
   }
 
   // 3. Your own recent sends with no answer yet: one or two nudges, then it closes.

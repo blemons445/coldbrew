@@ -17,13 +17,13 @@ test('signals spot questions and offers', () => {
 test('they wrote last recently: waiting on you, ranked by strength', () => {
   const threads = {
     'ana|': thread('ana|', { lastFromYou: false, lastTheirsAt: ago(2), lastTheirsBody: 'Happy to chat. Send me your resume?' }),
-    'bo|': thread('bo|', { lastFromYou: false, lastTheirsAt: ago(10), lastTheirsBody: 'Thanks for reaching out!' }),
+    'bo|': thread('bo|', { lastFromYou: false, lastTheirsAt: ago(10), lastTheirsBody: 'Sure, what times work for you next week' }),
     'cy|': thread('cy|', { lastFromYou: true, lastTheirsAt: ago(1), lastTheirsBody: 'Sure?' }), // you already answered
   };
   const s = suggestions({ threads, now });
   assert.deepEqual(s.map((x) => x.key), ['ana|', 'bo|']);
   assert.ok(s.every((x) => x.strong && x.kind === 'reply'));
-  assert.match(s[0].reason, /offered to help/);
+  assert.match(s[0].reason, /asked you something/);
 });
 
 test('old threads only come back with a question or an offer, and never past 60 days', () => {
@@ -57,9 +57,51 @@ test('reconnect only with real relationships, never just because time passed', (
 });
 
 test('Not worth it holds until something new happens, and skipped kinds fade', () => {
-  const threads = { 'ana|': thread('ana|', { lastFromYou: false, lastTheirsAt: ago(3), lastTheirsBody: 'ok' }) };
+  const threads = { 'ana|': thread('ana|', { lastFromYou: false, lastTheirsAt: ago(3), lastTheirsBody: 'Can you send your resume?' }) };
   assert.equal(suggestions({ threads, now, dismissed: { 'ana|': { kind: 'reply', at: ago(1) } } }).length, 0);
   assert.equal(suggestions({ threads, now, dismissed: { 'ana|': { kind: 'reply', at: ago(5) } } }).length, 1);
   assert.ok(kindFactor({ skips: { reconnect: 6 } }, 'reconnect') < 0.3);
   assert.equal(kindFactor({}, 'reply'), 1);
+});
+
+// Bruce's real examples (Dec 14): almost the whole Waiting on you list was sign-offs and booked chats.
+test('sign-offs, booked chats and "happy to connect" are not reply to-dos', async () => {
+  const { readTheirs } = await import('../src/suggest.js');
+  const cases = [
+    ["Congratulations Bruce that's awesome news! Enjoyed chatting and best of luck with everything.", 'open'],
+    ['Sounds great, just accepted. Have a good weekend!', 'booked'],
+    ['Perfect, thank you so much! I just updated the invite. Looking forward to seeing you then.', 'booked'],
+    ["Don't hesitate to reach out with any other questions", 'open'],
+    ['Let me know if you have any other questions!', 'open'],
+    ['Hi Bruce, happy to connect!', 'connect'],
+    ['Thanks for connecting!', 'connect'],
+    ['Happy to chat! What times work for you next week?', 'reply'],
+    ['Send me your resume and I can pass it along.', 'reply'],
+    ['How did the interview go?', 'reply'],
+    ['Looking forward to it! Should I send a Zoom link?', 'reply'],
+    ['ok', 'unsure'],
+  ];
+  for (const [text, want] of cases) assert.equal(readTheirs(text), want, text);
+});
+
+test('Today lists only messages that need a reply, and asks when unsure', () => {
+  const threads = {
+    'will|': thread('will|', { lastFromYou: false, lastTheirsAt: ago(2), lastTheirsBody: "Congratulations Bruce that's awesome news! Enjoyed chatting and best of luck." }),
+    'dana|': thread('dana|', { lastFromYou: false, lastTheirsAt: ago(2), lastTheirsBody: 'Sounds great, just accepted. Have a good weekend!' }),
+    'sam|': thread('sam|', { lastFromYou: false, lastTheirsAt: ago(2), lastTheirsBody: 'Hi Bruce, happy to connect!' }),
+    'kai|': thread('kai|', { lastFromYou: false, lastTheirsAt: ago(2), lastTheirsBody: 'ok' }),
+    'ana|': thread('ana|', { lastFromYou: false, lastTheirsAt: ago(2), lastTheirsBody: 'Are you free Thursday?' }),
+  };
+  const s = suggestions({ threads, now });
+  const by = Object.fromEntries(s.map((x) => [x.key, x]));
+  assert.deepEqual(s.filter((x) => x.strong).map((x) => x.key), ['ana|']);
+  assert.ok(!by['will|'] && !by['dana|']);
+  assert.equal(by['sam|'].kind, 'connect');
+  assert.equal(by['kai|'].kind, 'ask');
+  // Your answer holds for that message.
+  const s2 = suggestions({ threads, now, verdicts: { 'kai|': { at: ago(2), needs: true } } });
+  assert.ok(s2.find((x) => x.key === 'kai|').strong);
+  // And Coldbrew learns the line.
+  const s3 = suggestions({ threads, now, prefs: { learned: { open: ['ok'], reply: [] } } });
+  assert.ok(!s3.find((x) => x.key === 'kai|'));
 });

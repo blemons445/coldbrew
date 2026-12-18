@@ -12,7 +12,7 @@ import { ext, isExtension, get, set, getSettings, saveSettings, getLog, saveLog 
 import { makeDemoLog, makeSamples } from './demo.js';
 import { readZip, parseLinkedInExport, dedupeAgainst, updatesFor } from './linkedin.js';
 import { buildNetwork, networkHealth, personKey, CADENCES, MONTHS, CHECKIN_IDEAS } from './network.js';
-import { suggestions } from './suggest.js';
+import { suggestions, learnKey } from './suggest.js';
 import { absorb, invitesFromExport, weekSummary, emptyWatch, SENT_PAGE_URL, DEFAULT_WEEKLY_LIMIT } from './watch.js';
 
 const $ = (s, el = document) => el.querySelector(s);
@@ -204,6 +204,7 @@ let checkinKey = null;   // person we're checking in with (Network tab)
 let people = {};         // what you've saved about each person: notes, cadence, touches
 let threads = {};        // every 1:1 LinkedIn conversation from your export: whose turn it is, what they last said
 let dismissed = {};      // "Not worth it" on Today, by person, until something new happens
+let verdicts = {};       // "Does X need a reply?" answers on Today, per message
 $('#goal').innerHTML = Object.entries(GOALS).map(([k, g]) => `<option value="${k}">${g.label}</option>`).join('');
 // Goal chips: picked for you from context (a follow-up, a check-in), never locked.
 $('#goalChips').innerHTML = Object.entries(GOALS).map(([k, g]) => `<button type="button" role="radio" data-goal="${k}">${esc(g.label)}</button>`).join('');
@@ -660,7 +661,7 @@ $('#logBtn').addEventListener('click', async () => {
 let prevVisit = null; // when you last opened Coldbrew, for "New since your last visit"
 const wks = (d) => (d < 14 ? `${d} days` : d < 60 ? `${Math.round(d / 7)} weeks` : `${Math.round(d / 30)} months`);
 function todoItems() {
-  return suggestions({ threads, people, net: buildNetwork(log, people), log, prefs: settings.suggestPrefs || {}, dismissed, chatStage: (p) => hasChat(p) ? chatStage(p) : '' });
+  return suggestions({ threads, people, net: buildNetwork(log, people), log, prefs: settings.suggestPrefs || {}, dismissed, verdicts, chatStage: (p) => hasChat(p) ? chatStage(p) : '' });
 }
 async function noteAct(kind) {
   const pr = settings.suggestPrefs ||= { skips: {}, acts: {} };
@@ -668,6 +669,19 @@ async function noteAct(kind) {
 }
 const liThreadUrl = (t) => t.conv ? `https://www.linkedin.com/messaging/thread/${encodeURIComponent(t.conv)}/` : t.url ? `https://${t.url.replace(/^https?:\/\//, '')}` : '';
 let todoAll = false;
+// "Does X need a reply?" Your answer holds for that message, and Coldbrew learns the line for next time.
+document.addEventListener('click', async (e) => {
+  const b = e.target.closest('[data-verdict]'); if (!b) return;
+  e.preventDefault();
+  const key = b.dataset.vkey, needs = b.dataset.verdict === 'yes';
+  const t = threads[key]; if (!t) return;
+  verdicts[key] = { at: t.lastTheirsAt, needs }; await set('verdicts', verdicts);
+  const pr = settings.suggestPrefs ||= { skips: {}, acts: {} };
+  const lk = learnKey(t.lastTheirsBody);
+  if (lk) { const L = pr.learned ||= { open: [], reply: [] }; const into = needs ? 'reply' : 'open', other = needs ? 'open' : 'reply';
+    L[other] = (L[other] || []).filter((x) => x !== lk); L[into] = [lk, ...(L[into] || []).filter((x) => x !== lk)].slice(0, 200); persist(); }
+  renderToday(); toast(needs ? `${t.name.split(' ')[0]} moved to Waiting on you.` : 'Got it. Lines like that won\'t show up as a to-do again.');
+});
 document.addEventListener('click', async (e) => {
   const sk = e.target.closest('[data-skip]');
   if (sk) {
@@ -701,13 +715,14 @@ function renderToday() {
   const bar = $('#demoBar');
   if (bar) { bar.classList.toggle('hidden', !hasDemo()); bar.innerHTML = 'You\'re looking at sample data. <a href="#" id="demoBarClear">Clear it</a> when you\'re ready to start.'; const c = $('#demoBarClear'); if (c) c.onclick = async (e) => { e.preventDefault(); await dropDemo(); toast('Sample data cleared'); }; }
   const card = (t) => {
-    const btn = t.action === 'open' ? `<button class="primary sm" type="button" data-openperson="${esc(t.key)}" data-act-kind="chat">Open</button>`
-      : t.action === 'reply' ? (liThreadUrl(t) ? `<a class="btn primary sm" href="${esc(liThreadUrl(t))}" target="_blank" rel="noopener" data-act-kind="${t.kind}">Reply</a>` : `<button class="primary sm" type="button" data-reply="${esc(t.key)}" data-act-kind="${t.kind}">Reply</button>`)
+    const btn = t.action === 'ask' ? `<button class="primary sm" type="button" data-verdict="yes" data-vkey="${esc(t.key)}">Needs a reply</button><button class="secondary sm" type="button" data-verdict="no" data-vkey="${esc(t.key)}">No, just a sign-off</button>`
+      : t.action === 'open' ? `<button class="primary sm" type="button" data-openperson="${esc(t.key)}" data-act-kind="chat">Open</button>`
+      : t.action === 'reply' ? (liThreadUrl(t) ? `<a class="btn primary sm" href="${esc(liThreadUrl(t))}" target="_blank" rel="noopener" data-act-kind="${t.kind}">${t.kind === 'connect' ? 'Ask for a chat' : 'Reply'}</a>` : `<button class="primary sm" type="button" data-reply="${esc(t.key)}" data-act-kind="${t.kind}">${t.kind === 'connect' ? 'Ask for a chat' : 'Reply'}</button>`)
       : t.action === 'follow' ? `<button class="primary sm" type="button" data-follow="${esc(t.id)}" data-act-kind="follow">Write</button>`
       : `<button class="primary sm" type="button" data-checkin="${esc(t.key)}"${t.kind === 'recruit' ? ' data-recruit="1"' : ''} data-act-kind="${t.kind}">Write</button>`;
     return `<div class="todo">${avatar(t.name, t.company)}
       <div class="tw"><b>${esc(t.name)}${t.company ? ` <span class="muted">· ${esc(t.company)}</span>` : ''}</b><span class="small">${esc(t.reason)}</span>${t.quote ? `<span class="muted small tquote">${esc(t.quote)}</span>` : ''}</div>
-      <div class="tact">${btn}${t.kind === 'chat' ? '' : `<a href="#" class="muted small" data-skip="${esc(t.key)}" data-skip-kind="${t.kind}">Not worth it</a>`}</div>
+      <div class="tact">${btn}${t.kind === 'chat' || t.kind === 'ask' ? '' : `<a href="#" class="muted small" data-skip="${esc(t.key)}" data-skip-kind="${t.kind}">Not worth it</a>`}</div>
     </div>`;
   };
   el.innerHTML = items.length ? (waiting.length ? `<h3 class="tgroup">Waiting on you</h3>${waiting.map(card).join('')}` : '')
@@ -1979,7 +1994,7 @@ $('#wipe').addEventListener('click', async () => {
   if (!wipeArmed) { wipeArmed = true; $('#wipe').textContent = 'Click again to delete everything'; setTimeout(() => { wipeArmed = false; $('#wipe').textContent = 'Delete all data'; }, 4000); return; }
   log = []; people = {}; faces = { people: {}, logos: {} }; await set('undoImport', null); renderUndo(); await saveLog(log); await set('people', {}); await set('faces', faces); await set('draft', null); await set('lastAI', null);
   watch = emptyWatch(); await set('watch', watch); await set('liSeen', []); renderWeek();
-  threads = {}; dismissed = {}; await set('threads', {}); await set('dismissed', {});
+  threads = {}; dismissed = {}; verdicts = {}; await set('threads', {}); await set('dismissed', {}); await set('verdicts', {});
   wipeArmed = false; $('#wipe').textContent = 'Delete all data';
   refreshInsights(); toast('Everything deleted: sends, Network, photos, LinkedIn counts. Settings kept.');
 });
@@ -2208,6 +2223,7 @@ try { $('#appVersion').textContent = 'v' + ext.runtime.getManifest().version + '
   wrongClaims = await get('wrongClaims', {}) || {};
   threads = await get('threads', {}) || {};
   dismissed = await get('dismissed', {}) || {};
+  verdicts = await get('verdicts', {}) || {};
   log = await getLog();
   people = await get('people', {}) || {};
   faces = { people: {}, logos: {}, ...(await get('faces', null) || {}) };
