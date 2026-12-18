@@ -25,6 +25,10 @@ Your API key is stored only in this browser and is never included in backups or 
 
 Coldbrew only reads pages you open yourself. It notices your own clicks on Send on LinkedIn and what's on screen on your Sent invitations, Connections, and Messaging pages, so your counts stay current. It never clicks, scrolls, opens pages, or fetches anything on its own, and it never sends a message for you. You can turn this off in Settings › You.
 
+## The optional "Where did you find Coldbrew?" question
+
+At the end of the first-run tour, you can tap where you heard about Coldbrew. Tapping an answer opens a one-question Google Form in a new tab with your answer filled in. Nothing is sent unless you press Submit on that form yourself. The form doesn't collect your email or name, and it only records the answer you picked, under Google's privacy policy. Coldbrew itself sends nothing, and you can skip the question.
+
 ## What we don't do
 
 No analytics, no tracking, no ads, no selling or sharing data, no cookies of our own.

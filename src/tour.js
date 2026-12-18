@@ -4,7 +4,7 @@
 // Optional "Where did you find Coldbrew?" at the end of the tour. Picking an answer opens Bruce's Google Form
 // in a new tab with that answer filled in; the person presses Submit there. Coldbrew itself sends nothing.
 // Empty url hides the question. entry is the form field id from a Google Forms pre-filled link (entry.123...).
-export const SURVEY = { url: '', entry: '' };
+export const SURVEY = { url: 'https://docs.google.com/forms/d/e/1FAIpQLSdzk_IGcvtPBUP0pWoTE4YLz281yL4R-mUMpf_HK1B4wC_WOQ/viewform', entry: 'entry.743970031' };
 const FOUND = ['LinkedIn', 'A friend or classmate', 'A professor, class or club', 'Bruce reached out to me', 'Somewhere else'];
 export const surveyLink = (answer) => {
   if (!SURVEY.url) return '';

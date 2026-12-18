@@ -18,10 +18,12 @@ Newest first. Each version has a short store version (paste into the Firefox add
 - The Write tab clears itself after you send, and Coldbrew reopens on the tab you were last using.
 - Safer: undoing an import asks first, and only removes what that import added.
 - Coldbrew never types on LinkedIn. Where it used to insert a draft there, it now copies it for you to paste.
+- New: an optional question at the end of the tour, where did you find Coldbrew? It opens a one-question anonymous form that you submit yourself. Coldbrew sends nothing.
 
 ### Everything in this version
 
 **New**
+- Where did you find Coldbrew? An optional last card in the tour. Each answer opens a one-question Google Form with that answer filled in; you press Submit there. No email or name is collected, and Coldbrew sends nothing. Explained in the privacy policy.
 - Help me reply (Write tab): reads the LinkedIn conversation you have open, sets up a reply, and writes versions if an AI is set up. Coldbrew still never sends.
 - Your tone (Settings › You): five one-tap questions, set once. A pasted writing sample wins where they disagree. Picking no humor drops the Funny version.
 - Goals: Introduce myself, Ask for a coffee chat, I applied there, Ask for a referral, Reply to them, They didn't reply, Thank you after a chat, Catch up, Something else (tell it what you want in your own words).
