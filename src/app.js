@@ -6,6 +6,7 @@ import { review, council, copyPrompt, summarizeNotes, READY_AT, CLAUDE_MODELS, s
 import { PROVIDERS, KEY_STEPS, LOCAL_APPS, migrateSettings, modelOf, keyOf, priceOf, usdOf, tokensOf, setupGap, listModels, testProvider } from './providers.js';
 import { BANNED, findBanned } from './banned.js';
 import { startTour } from './tour.js';
+import { initFindIt } from './findit.js';
 import { parseCSVObjects, toCSV, pick } from './csv.js';
 import { grabFromPage, insertIntoPage, grabResearch, pageContext, readChat } from './page.js';
 import { ext, isExtension, get, set, getSettings, saveSettings, getLog, saveLog } from './storage.js';
@@ -2209,6 +2210,7 @@ function runTour() {
   });
 }
 $('#replayTour').addEventListener('click', () => runTour());
+initFindIt({ showTab, openPane: openSettingsPane });
 // Report a problem: a prefilled GitHub issue. Only the version and browser go in it; you write the rest.
 const SUPPORT_EMAIL = ''; // set this to show an Email me button
 $('#reportBtn').href = 'https://github.com/blemons445/coldbrew/issues/new?title=' + encodeURIComponent('Problem: ') + '&body=' + encodeURIComponent(

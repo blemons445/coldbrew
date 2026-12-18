@@ -18,6 +18,8 @@ Newest first. Each version has a short store version (paste into the Firefox add
 - The Write tab clears itself after you send, and Coldbrew reopens on the tab you were last using.
 - Safer: undoing an import asks first, and only removes what that import added.
 - Coldbrew never types on LinkedIn. Where it used to insert a draft there, it now copies it for you to paste.
+- New: Find it, in the bottom right. Type what you're looking for and Coldbrew takes you there and points at it.
+- The tour is clearer: it spotlights what it's talking about, and tapping a button name shows you the real button.
 - New: an optional question at the end of the tour, where did you find Coldbrew? It opens a one-question anonymous form that you submit yourself. Coldbrew sends nothing.
 
 ### Everything in this version

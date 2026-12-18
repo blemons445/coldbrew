@@ -13,6 +13,8 @@ export const surveyLink = (answer) => {
   return u.toString();
 };
 
+import { spotOn, pointAt, cancelPoint } from './spot.js';
+
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 // Each stop: [tab, name, what it does for you, a few short steps].
@@ -31,7 +33,7 @@ const STOPS = [
   ['log', 'Log', 'Everything you\'ve sent, tracked for you.', [
     'LinkedIn sends are logged when you click Send there.',
     'One tap on {Replied|.stbtns [data-st="replied"]}, Accepted, Chat booked, or No reply.',
-    '{Import LinkedIn export|.filebtn} brings in your past messages.',
+    '{Import LinkedIn export|label:has(#importLinkedIn)} brings in your past messages.',
   ]],
   ['network', 'Network', 'The people who wrote back, so nobody goes cold.', [
     'Keep notes on each person.',
@@ -43,60 +45,29 @@ const STOPS = [
     '{AI|.stabs [data-pane="ai"]}: pick your AI. Your key stays in this browser.',
     '{Your data|.stabs [data-pane="data"]}: Your numbers shows what actually gets you replies.',
   ]],
+  ['#findIt', 'Find it', 'Lost? Find anything in Coldbrew.', [
+    'Tap {Find it|#findIt} in the bottom right, any time.',
+    'Type what you\'re looking for, like grade, export, or key.',
+    'Pick a result, and Coldbrew takes you there and points at it.',
+  ]],
 ];
 
-// Page pixels for an element, undoing the text-size zoom so fixed boxes line up with it.
-function boxOf(el, pad = 6) {
-  const z = parseFloat(document.documentElement.style.zoom) || 1;
-  const b = el.getBoundingClientRect();
-  return { top: b.top / z - pad, left: b.left / z - pad, width: b.width / z + pad * 2, height: b.height / z + pad * 2 };
-}
 // "{Grade my message|#aiBtn}" in a tour step becomes a chip that looks like the button; tapping it points at the real one.
 const stepHTML = (t) => t.replace(/\{([^|}]+)\|([^}]+)\}/g, (_, label, sel) => `<button type="button" class="cref" data-c="show" data-sel="${esc(sel)}" title="Show me where">${esc(label)}</button>`);
 function showMe(sel) {
-  const el = [...document.querySelectorAll(sel)].find((x) => x.offsetParent || x.closest('details:not([open])'));
+  const el = [...document.querySelectorAll(sel)].find((x) => !x.closest('[hidden]'));
   if (!el) return false;
-  for (let d = el.closest('details:not([open])'); d; d = d.parentElement && d.parentElement.closest('details:not([open])')) d.open = true;
-  el.scrollIntoView({ block: 'center', behavior: 'smooth' });
-  // Move the spotlight onto the real button for a few seconds, then back to the tab.
-  clearTimeout(showMe.back);
-  setTimeout(() => {
-    spotlight.on(el, true);
-    showMe.back = setTimeout(() => spotlight.on(spotlight.tabEl, false), 3000);
-  }, 450);
+  pointAt(el, 3000, () => spotOn(spotlight.tabEl));
   return true;
 }
 
-// Spotlight: dims the whole window except the tab the tour is talking about, with a small arrow pointing at it.
+// The tour keeps the spotlight on the tab (or element) each stop is about.
 function spotlight(tab) {
-  clearTimeout(showMe.back);
-  const target = tab && document.querySelector(`header.top [data-tab="${tab}"]`);
+  cancelPoint();
+  const target = tab && (tab.startsWith('#') ? document.querySelector(tab) : document.querySelector(`header.top [data-tab="${tab}"]`));
   spotlight.tabEl = target;
-  spotlight.on(target, false);
+  spotOn(target);
 }
-spotlight.on = (target, ping) => {
-  let sp = document.getElementById('tourSpot');
-  cancelAnimationFrame(spotlight.raf);
-  if (!target) { if (sp) sp.remove(); return; }
-  if (!sp) {
-    sp = document.createElement('div'); sp.id = 'tourSpot'; sp.className = 'tourspot'; sp.setAttribute('aria-hidden', 'true');
-    sp.innerHTML = '<div class="tourarrow"></div>';
-    document.body.appendChild(sp);
-  }
-  sp.classList.toggle('ping', !!ping);
-  // Follow the target every frame, so it stays put when the page shifts (opening Settings, resizing, the counts loading).
-  let last = '';
-  const place = () => {
-    const r = boxOf(target);
-    const key = [r.top, r.left, r.width, r.height].join();
-    if (key !== last) {
-      last = key;
-      Object.assign(sp.style, { top: r.top + 'px', left: r.left + 'px', width: r.width + 'px', height: r.height + 'px' });
-    }
-    spotlight.raf = requestAnimationFrame(place);
-  };
-  place();
-};
 
 export function startTour({ settings, save, showTab, openPane, providers, onProvider, onDone, wantsDemo, onDemo, onDemoEnd }) {
   let demo = !!wantsDemo;
@@ -161,10 +132,11 @@ export function startTour({ settings, save, showTab, openPane, providers, onProv
   }
   function coach(i) {
     const [tab, name, lead, steps] = STOPS[i];
-    showTab(tab); if (tab === 'settings') openPane('data');
+    if (!tab.startsWith('#')) showTab(tab); if (tab === 'settings') openPane('data');
     let el = document.getElementById('coach');
     if (!el) { el = document.createElement('div'); el.id = 'coach'; el.className = 'coach'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-live', 'polite'); document.body.appendChild(el); }
     const last = i === STOPS.length - 1;
+    el.classList.toggle('high', tab === '#findIt');
     el.innerHTML = `<div class="cstep">${i + 1} of ${STOPS.length}</div><b>${name}</b><p class="clead">${lead}</p><ol class="csteps">${steps.map((t) => `<li>${stepHTML(t)}</li>`).join('')}</ol>
       <div class="row gap"><a href="#" data-c="end" class="muted small">End tour</a><span style="flex:1"></span>${i ? '<button class="secondary sm" type="button" data-c="back">Back</button>' : ''}<button class="primary sm" type="button" data-c="next">${last ? 'Done' : 'Next'}</button></div>`;
     document.querySelectorAll('header.top [data-tab]').forEach((b) => b.classList.toggle('pulse', b.dataset.tab === tab));
