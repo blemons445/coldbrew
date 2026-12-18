@@ -525,3 +525,10 @@ details.sub summary { font-weight: 600; font-size: 12px; }
 .coach .csteps { margin: 2px 0 8px; padding-left: 20px; display: flex; flex-direction: column; gap: 4px; }
 .coach .csteps li { padding-left: 2px; }
 .coach .csteps li::marker { color: var(--band-on); font-weight: 800; }
+/* Button names in tour steps look like small buttons; tapping one rings the real button */
+.coach .cref { display: inline; font: inherit; font-size: .92em; font-weight: 700; padding: 1px 8px; margin: 0 1px; border-radius: 999px; border: 1px solid var(--band-on); background: var(--accent-soft); color: var(--text); cursor: pointer; white-space: nowrap; }
+.coach .cref:hover, .coach .cref:focus-visible { background: var(--band-on); color: var(--band-on-ink); }
+.coach .cref.gone { opacity: .7; cursor: default; }
+.tourspot.ping { border-radius: 12px; animation: tourping 0.9s ease-in-out 3; }
+@keyframes tourping { 0%, 100% { outline-color: var(--band-on); } 50% { outline-color: transparent; } }
+@media (prefers-reduced-motion: reduce) { .tourspot.ping { animation: none; } }
