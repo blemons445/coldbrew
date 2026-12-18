@@ -159,6 +159,34 @@ export function grabResearch() {
   return { ok: text.length > 40, label: title || location.hostname, url: location.href, text: text.slice(0, 15000) };
 }
 
+// Quick connect on a post: read the one post you highlighted (or the only post on a single-post page).
+// Reads only what's on screen. Never clicks, scrolls or opens anything.
+export function grabPost() {
+  const clean = (t) => (t || '').replace(/\u00a0/g, ' ').replace(/[ \t]+/g, ' ').replace(/\n\s*\n+/g, '\n').trim();
+  const sel = window.getSelection();
+  const selText = String(sel || '').trim();
+  const POST = '[data-urn*="activity"], [data-id*="activity"], .feed-shared-update-v2, article';
+  let post = null;
+  if (sel && sel.rangeCount && selText) {
+    const n = sel.getRangeAt(0).commonAncestorContainer;
+    post = (n.nodeType === 1 ? n : n.parentElement).closest(POST);
+  }
+  if (!post && /^\/(posts|feed\/update)\//.test(location.pathname)) post = document.querySelector('main ' + POST);
+  if (!post) return { ok: false, reason: selText ? 'Highlight text inside one post.' : 'Highlight a line of their post first.' };
+  const actor = post.querySelector('.update-components-actor__title span[aria-hidden="true"], .update-components-actor__name span[aria-hidden="true"], .update-components-actor__title, .update-components-actor__name');
+  const name = actor ? clean(actor.innerText).split('\n')[0].replace(/\s*(•|·).*$/, '').trim() : '';
+  const desc = post.querySelector('.update-components-actor__description span[aria-hidden="true"], .update-components-actor__description');
+  const headline = desc ? clean(desc.innerText).split('\n')[0] : '';
+  const link = [...post.querySelectorAll('a[href*="/in/"]')].map((a) => a.href.split('?')[0])[0] || '';
+  const body = post.querySelector('.update-components-text, .feed-shared-update-v2__description, .feed-shared-text');
+  const text = clean(body ? body.innerText : post.innerText).slice(0, 6000);
+  if (text.length < 20 && selText.length < 20) return { ok: false, reason: "Couldn't read that post. Highlight its text and try again." };
+  const role = headline.split(/\s+(?:at|@)\s+|\s*\|\s*/)[0].slice(0, 80);
+  const at = headline.match(/\b(?:at|@)\s+([A-Z][\w&.\- ]{1,40})/);
+  return { ok: true, name, role, company: at ? at[1].trim() : '', profileUrl: link, url: location.href,
+    label: 'Post' + (name ? ' by ' + name : ''), text: (selText.length > 40 && !text.includes(selText.slice(0, 30)) ? selText + '\n\n' : '') + text, picked: selText.slice(0, 300) };
+}
+
 // What the drawer needs to know about the page you're on right now.
 export function pageContext() {
   const host = /linkedin\.com$/.test(location.hostname) ? 'linkedin' : /mail\.google\.com$/.test(location.hostname) ? 'gmail' : 'other';

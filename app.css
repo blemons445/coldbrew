@@ -552,3 +552,16 @@ body.popup .findit, body.panel .findit { right: 12px; bottom: 12px; padding: 8px
 .coach { max-height: calc(100vh - 36px); overflow-y: auto; }
 .coach.attop { bottom: auto; top: 18px; }
 .tact .tlearn { font-size: 11px; text-align: right; }
+
+/* Quick connect: the drawer's fast path on LinkedIn. Your reason, one note, copy, you click Connect. */
+.qc { margin: 8px 0 12px; display: grid; gap: 8px; border-left: 3px solid var(--band-on); }
+.qc .qch { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.qc label { font-weight: 700; font-size: 13px; }
+.qc textarea { width: 100%; }
+.qc #qcHint:empty, .qc #qcCheck:empty { display: none; }
+.qc #qcOut { display: grid; gap: 6px; }
+.qc #qcOut[hidden] { display: none; }
+.qc .qcrow { align-items: center; }
+.qc .qcrow .grow { flex: 1; }
+.qc .over { color: var(--bad, #c0392b); font-weight: 700; }
+body.panel .tab .col-in { padding-bottom: 72px; } /* room for the Find it button */

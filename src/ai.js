@@ -323,7 +323,7 @@ export function stylesFor(chosen, work, tone = {}) {
   return [...new Set(out)].length ? [...new Set(out)] : ['straight'];
 }
 
-export async function writeVersions(settings, { channel, ctx, facts, work, styles, about, noteLimit, findings, current, goal, previous, banned, offLimits, voice, tone }) {
+export async function writeVersions(settings, { channel, ctx, facts, work, styles, about, noteLimit, findings, current, goal, previous, banned, offLimits, voice, tone, lead, avoid }) {
   const ch = CHANNELS[channel]?.label || 'Cold email';
   const lengthRule = channel === 'linkedin_note'
     ? `Each version must be ${noteLimit} characters or fewer including spaces (LinkedIn's hard limit). Aim for about ${noteLimit - 30} so it fits for sure. Count carefully. Never end with "would love to connect" or "let's connect"; the request already says it. subject must be "".`
@@ -361,6 +361,8 @@ ${styles.map((k) => `- style "${k}": ${STYLES[k].guide}`).join('\n')}`;
     work ? `<work_sample>\n${work}\n</work_sample>` : '<work_sample>none</work_sample>',
     findings && findings.length ? `<what_worked_in_the_senders_own_sends>\n- ${findings.join('\n- ')}\n</what_worked_in_the_senders_own_sends>` : '',
     previous ? `<previous_message_they_did_not_answer>\n${previous.body}\n</previous_message_they_did_not_answer>` : '',
+    lead && lead.trim() ? `<what_caught_the_senders_eye>\nThe sender's own reason for reaching out, in their words. Build the note around it and keep their wording where you can. It's their opinion, not a fact about the recipient: don't turn it into new claims about them.\n${lead.trim().slice(0, 600)}\n</what_caught_the_senders_eye>` : '',
+    avoid && avoid.length ? `<notes_already_shown>\nThe sender wants a different take. Don't reuse these openings or this structure:\n${avoid.map((a) => '- ' + a).join('\n')}\n</notes_already_shown>` : '',
     current && current.trim() ? `<senders_current_draft>\nKeep anything good from it, but don't keep claims that aren't in verified_facts.\n${current}\n</senders_current_draft>` : '',
     `Write these styles, in this order: ${styles.join(', ')}.`,
   ].filter(Boolean).join('\n\n');

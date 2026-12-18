@@ -60,6 +60,26 @@
         <button id="newMsg" class="ghost sm" type="button" title="Clear the person, facts and message">New message</button>
       </div>
       <p id="grabInfo" class="muted small" aria-live="polite"></p>
+      <div id="qcBox" class="card qc" hidden>
+        <div class="qch"><b>Quick connect</b><span id="qcWho" class="muted small"></span></div>
+        <p id="qcHint" class="muted small"></p>
+        <label for="qcCaught">What caught your eye? <span class="muted small">(your words lead, a line is plenty)</span></label>
+        <textarea id="qcCaught" rows="2" maxlength="600" placeholder="Their post on onboarding new reps, we're both from Katy, the talk they gave at Mays"></textarea>
+        <div class="row gap wrap">
+          <button id="qcWrite" class="primary sm" type="button">Write a connection note</button>
+          <button id="qcPost" class="secondary sm" type="button" title="Highlight a line of their post first">Use the post I highlighted</button>
+        </div>
+        <div id="qcOut" hidden>
+          <textarea id="qcNote" rows="5" aria-label="Your connection note"></textarea>
+          <div class="row gap wrap qcrow">
+            <span id="qcCount" class="muted small"></span><span class="grow"></span>
+            <button id="qcAgain" class="ghost sm" type="button">Try another</button>
+            <button id="qcCopy" class="primary sm" type="button">Copy</button>
+          </div>
+          <p id="qcCheck" class="small"></p>
+          <p class="muted small">Next: click Connect on LinkedIn, then Add a note, and paste. Coldbrew logs it when you send.</p>
+        </div>
+      </div>
 
       <div class="wstep">
         <h4 class="wh"><span class="wn">1</span>What are you sending?</h4>

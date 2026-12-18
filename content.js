@@ -62,7 +62,7 @@
     if (!d.id) return;
     try {
       const mod = await page();
-      const fn = { grabFromPage: mod.grabFromPage, insertIntoPage: mod.insertIntoPage, readChat: mod.readChat, grabResearch: mod.grabResearch, pageContext: mod.pageContext }[d.call];
+      const fn = { grabFromPage: mod.grabFromPage, insertIntoPage: mod.insertIntoPage, readChat: mod.readChat, grabResearch: mod.grabResearch, pageContext: mod.pageContext, grabPost: mod.grabPost }[d.call];
       if (!fn) throw new Error('Unknown call');
       port.postMessage({ id: d.id, result: fn(...(d.args || [])) });
     } catch (err) {

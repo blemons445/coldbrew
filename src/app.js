@@ -8,7 +8,7 @@ import { BANNED, findBanned } from './banned.js';
 import { startTour } from './tour.js';
 import { initFindIt } from './findit.js';
 import { parseCSVObjects, toCSV, pick } from './csv.js';
-import { grabFromPage, insertIntoPage, grabResearch, pageContext, readChat } from './page.js';
+import { grabFromPage, insertIntoPage, grabResearch, pageContext, readChat, grabPost } from './page.js';
 import { ext, isExtension, get, set, getSettings, saveSettings, getLog, saveLog } from './storage.js';
 import { makeDemoLog, makeSamples } from './demo.js';
 import { readZip, parseLinkedInExport, dedupeAgainst, updatesFor } from './linkedin.js';
@@ -2197,6 +2197,79 @@ function renderVersions(r) {
   };
 }
 
+/* ---------------- Quick connect: the drawer's fast path on LinkedIn ----------------
+   Your reason leads, Coldbrew writes one note under the limit from verified facts, you copy it,
+   click Connect yourself and paste. Never clicks or types on LinkedIn. The send watcher logs it. */
+const qc = { shown: [], on: '' };
+const firstName = (n) => String(n || '').trim().split(/\s+/)[0].toLowerCase();
+function qcRender(pc) {
+  const box = $('#qcBox');
+  if (!isPanel || !pc || pc.host !== 'linkedin') { box.hidden = true; return; }
+  box.hidden = false;
+  const name = $('#rName').value.trim();
+  const onProfile = !!pc.personKey;
+  $('#qcWho').textContent = name ? `for ${name}${qc.on === 'post' ? ', from their post' : ''}` : '';
+  $('#qcPost').hidden = onProfile;
+  $('#qcHint').textContent = name || onProfile ? '' : 'Open their profile, or highlight a line of their post and click Use the post I highlighted.';
+}
+function qcReset() { qc.shown = []; $('#qcOut').hidden = true; $('#qcNote').value = ''; $('#qcCaught').value = ''; $('#qcCheck').textContent = ''; }
+function qcCount() {
+  const n = $('#qcNote').value.length, lim = settings.noteLimit;
+  $('#qcCount').innerHTML = n > lim ? `<span class="over">${n}/${lim} characters. Over LinkedIn's limit.</span>` : `${n}/${lim} characters`;
+  $('#qcCopy').disabled = !n;
+}
+$('#qcNote').addEventListener('input', qcCount);
+$('#qcPost').addEventListener('click', async () => {
+  let g;
+  try { g = await runOnPage(grabPost); } catch { g = null; }
+  if (!g || !g.ok) { toast((g && g.reason) || "Couldn't read the page. Highlight a line of their post first."); return; }
+  const slug = (g.profileUrl.match(/\/in\/([^/?#]+)/) || [])[1];
+  research = { sources: [{ label: g.label, url: g.profileUrl || g.url, text: g.text, at: new Date().toISOString() }], facts: [], work: $('#workSample').value, personKey: slug ? 'li:' + decodeURIComponent(slug).toLowerCase() : '' };
+  $('#rName').value = g.name; $('#rRole').value = g.role; $('#rCompany').value = g.company; $('#rNotes').value = '';
+  $('#recipientBox').open = !g.name;
+  if (!$('#qcCaught').value.trim() && g.picked) $('#qcCaught').value = g.picked;
+  qc.on = 'post'; qc.shown = []; $('#qcOut').hidden = true;
+  setChannel('linkedin_note'); renderResearch(); saveDraft();
+  qcRender({ host: 'linkedin' });
+  toast(g.name ? `Loaded ${g.name}'s post` : 'Loaded the post');
+  if (!setupGap(settings)) $('#findFacts').click();
+});
+async function qcWrite() {
+  if (needsAI()) return;
+  await requestOrigins(originsFor());
+  // Facts may still be on their way from the auto-read. Wait for them (up to 30 seconds) so the note can use them.
+  for (let i = 0; i < 60 && $('#findFacts').disabled; i++) await new Promise((r) => setTimeout(r, 500));
+  const btns = [$('#qcWrite'), $('#qcAgain')];
+  btns.forEach((b) => { b.disabled = true; });
+  const label = $('#qcWrite').textContent;
+  $('#qcWrite').innerHTML = '<span class="spinner"></span> Writing...';
+  try {
+    const c = ctxNow();
+    const lead = $('#qcCaught').value.trim();
+    const styles = stylesFor(settings.styles, c.work, settings.tone || {});
+    const style = styles[qc.shown.length % styles.length];
+    const r = await writeVersions(settings, {
+      channel: 'linkedin_note', ctx: c, facts: [...checkedFacts(), ...(c.notes ? [{ fact: c.notes, quote: '' }] : [])], work: c.work, styles: [style],
+      about: settings.about, voice: settings.voice || '', tone: settings.tone || {}, noteLimit: settings.noteLimit,
+      findings: settings.useInsights ? topFindings(insights) : [], goal: 'cold', banned: settings.ownBanned || [], offLimits: settings.offLimits || [],
+      lead, avoid: qc.shown.slice(-3),
+    });
+    const v = r.versions[0];
+    qc.shown.push(v.body);
+    $('#qcNote').value = v.body; $('#qcOut').hidden = false; qcCount();
+    const fc = analyze(v.body, { channel: 'linkedin_note', goal: 'cold', ctx: { ...c, notes: [c.notes, lead].filter(Boolean).join('\n') }, noteLimit: settings.noteLimit }).factCheck;
+    const chk = $('#qcCheck');
+    chk.className = 'small ' + (fc.unsupported.length ? 'warn' : 'fc ok');
+    chk.textContent = fc.unsupported.length ? `Check this before sending: ${fc.unsupported[0].reasons[0]} in "${fc.unsupported[0].sentence.slice(0, 80)}".`
+      : fc.active && fc.claims.length ? '✓ Every detail about them matches your facts.' : '';
+    $('#qcAgain').hidden = false;
+  } catch (e) { toast(e.message || 'Could not write a note. Try again.'); }
+  finally { btns.forEach((b) => { b.disabled = false; }); $('#qcWrite').textContent = label; }
+}
+$('#qcWrite').addEventListener('click', qcWrite);
+$('#qcAgain').addEventListener('click', qcWrite);
+$('#qcCopy').addEventListener('click', () => copy($('#qcNote').value));
+
 /* ---------------- Drawer: follow the profile you're looking at ---------------- */
 let syncing = false;
 async function syncWithPage() {
@@ -2207,6 +2280,9 @@ async function syncWithPage() {
     if (!pc) return;
     captureFaces(pc);
     if (pc.personKey && pc.personKey !== research.personKey) {
+      // A different person: an old Quick connect note must never get pasted to them.
+      if (!(qc.on === 'post' && firstName(pc.name) && firstName(pc.name) === firstName($('#rName').value))) qcReset();
+      qc.on = 'profile';
       // New person: reset the recipient and research, keep your draft text.
       research = { sources: [], facts: [], work: $('#workSample').value, personKey: pc.personKey };
       $('#rName').value = pc.name || ''; $('#rCompany').value = pc.company || ''; $('#rRole').value = pc.role || ''; $('#rNotes').value = '';
@@ -2217,7 +2293,7 @@ async function syncWithPage() {
     } else if (pc.personKey && pc.personKey === research.personKey && pc.url && !research.sources.some((s) => s.url === pc.url) && pc.isActivity) {
       await autoResearch(pc, false); // their posts/activity page: add it as another source
     } else if (pc.composer && pc.composer !== channel) setChannel(pc.composer);
-    renderResearch(); regrade(); saveDraft();
+    renderResearch(); regrade(); saveDraft(); qcRender(pc);
   } catch { /* page not ready; the next navigation event retries */ }
   finally { syncing = false; }
 }
