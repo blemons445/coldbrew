@@ -20,6 +20,18 @@ export const normUrl = (u) => (u || '').toLowerCase().replace(/^https?:\/\/(www\
 const later = (a, b) => (!a || Date.parse(b) > Date.parse(a) ? b : a);
 const clean = (s) => (s || '').replace(/\s+/g, ' ').trim();
 const nameKey = (s) => clean(s).toLowerCase();
+// LinkedIn's invite box often shows only a first name ("Add a note to Simon's invitation").
+// "Simon" and "Simon Akrouche" are the same person when one side is a bare first name,
+// the first names match, and the two sends are within half an hour.
+export const SAME_SEND_MS = 30 * 60 * 1000;
+export function sameSendPerson(a, b, atA, atB) {
+  const x = nameKey(a).split(/\s+/).filter(Boolean), y = nameKey(b).split(/\s+/).filter(Boolean);
+  if (!x.length || !y.length || x[0] !== y[0]) return false;
+  if (x.length > 1 && y.length > 1 && x.join(' ') !== y.join(' ')) return false;
+  return Math.abs(Date.parse(atA) - Date.parse(atB)) < SAME_SEND_MS;
+}
+// The longer, fuller name wins when two records merge.
+export const fuller = (a, b) => (clean(b).split(/\s+/).length > clean(a).split(/\s+/).length ? clean(b) : clean(a));
 const inviteKey = (name, url) => (normUrl(url) || 'name:' + nameKey(name));
 
 // "Sent today", "Sent yesterday", "Sent 3 days ago", "1 week ago", "2 months ago" -> a time.
@@ -73,8 +85,10 @@ export function absorb(watch, log, events, { now = Date.now(), uid = () => Math.
     const body = clean(note) ? String(note).trim() : '';
     const u = normUrl(url), k = nameKey(name);
     const dup = out.find((e) => e.channel === 'linkedin_note' && ((u && normUrl(e.profileUrl) === u) || nameKey(e.name) === k)
-      && (Math.abs(Date.parse(e.sentAt) - Date.parse(at)) < windowMs || (body && clean(e.body) === clean(body))));
+      && (Math.abs(Date.parse(e.sentAt) - Date.parse(at)) < windowMs || (body && clean(e.body) === clean(body))))
+      || out.find((e) => e.channel === 'linkedin_note' && sameSendPerson(e.name, name, e.sentAt, at));
     if (dup) {
+      dup.name = fuller(dup.name, name);
       if (body && !clean(dup.body)) { dup.body = body; dup.needsGrade = true; delete dup.noNote; changed.updated++; }
       if (u && !dup.profileUrl) dup.profileUrl = u;
       return;

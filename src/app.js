@@ -14,7 +14,7 @@ import { makeDemoLog, makeSamples } from './demo.js';
 import { readZip, parseLinkedInExport, dedupeAgainst, updatesFor } from './linkedin.js';
 import { buildNetwork, networkHealth, personKey, CADENCES, MONTHS, CHECKIN_IDEAS } from './network.js';
 import { suggestions, learnKey } from './suggest.js';
-import { absorb, invitesFromExport, weekSummary, emptyWatch, SENT_PAGE_URL, DEFAULT_WEEKLY_LIMIT } from './watch.js';
+import { absorb, invitesFromExport, weekSummary, emptyWatch, SENT_PAGE_URL, DEFAULT_WEEKLY_LIMIT, sameSendPerson, fuller, normUrl } from './watch.js';
 
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -643,7 +643,29 @@ $('#logBtn').addEventListener('click', async () => {
   rewrites = 0; draftStarted = Date.now(); $('#learn').value = '';
   const dup = ctx.name && log.find((e) => e.name && e.name.toLowerCase() === ctx.name.toLowerCase() && (e.company || '').toLowerCase() === ctx.company.toLowerCase());
   const now = new Date().toISOString();
+  // The profile link from the page you grabbed, so this matches what Coldbrew saw on LinkedIn.
+  const liSrc = research.sources.find((x) => /linkedin\.com\/in\//i.test(x.url || ''));
+  const profileUrl = liSrc ? normUrl(liSrc.url) : '';
+  // Already seen on LinkedIn a moment ago (often under just a first name)? Fill that entry in instead of adding a second one.
+  const seen = ctx.name && log.find((e) => e.source === 'browser' && (e.channel === channel || (channel === 'linkedin_note' && e.channel === 'linkedin_note'))
+    && ((profileUrl && normUrl(e.profileUrl) === profileUrl && Math.abs(Date.parse(e.sentAt) - Date.parse(now)) < 30 * 60 * 1000) || sameSendPerson(e.name, ctx.name, e.sentAt, now)));
+  if (seen) {
+    Object.assign(seen, {
+      name: fuller(seen.name, ctx.name), company: seen.company || ctx.company, role: seen.role || ctx.role, body: seen.body || body,
+      profileUrl: seen.profileUrl || profileUrl, notes: [ctx.notes, ...ctx.facts].filter(Boolean).join(' | '), factsUsed: ctx.facts.length,
+      score: ai ? ai.score : r.total, grade: ai ? letter(ai.score) : r.grade, ruleScore: r.total, features: r.features, featuresVersion: 1, goal,
+      aiScore: ai ? ai.score : null, learn: ctx.learn || undefined,
+    });
+    delete seen.noNote;
+    await saveLog(log); refreshInsights();
+    ['rName', 'rCompany', 'rRole', 'rNotes', 'workSample'].forEach((f) => ($('#' + f).value = ''));
+    research = { sources: [], facts: [], work: '' }; renderResearch();
+    regrade(); saveDraft(); renderDue();
+    toast(`Coldbrew already saw this send on LinkedIn, so it filled in that entry for ${seen.name}.`);
+    return;
+  }
   log.unshift({
+    profileUrl,
     id: uid(), createdAt: now, sentAt: now, channel, subject: channel === 'linkedin_note' ? '' : $('#subject').value.trim(), body,
     name: ctx.name, company: ctx.company, role: ctx.role, notes: [ctx.notes, ...ctx.facts].filter(Boolean).join(' | '), variant: $('#rVariant').value.trim(), factsUsed: ctx.facts.length,
     score: ai ? ai.score : r.total, grade: ai ? letter(ai.score) : r.grade, ruleScore: r.total, features: r.features, featuresVersion: 1, status: 'sent', goal,

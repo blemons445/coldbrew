@@ -107,7 +107,7 @@ ${SAFETY}
 Return only the JSON object described by the schema.`;
 }
 
-export function userPrompt({ channel, subject, body, ctx, report, findings, previous, learn, wrong }) {
+export function userPrompt({ channel, subject, body, ctx, report, findings, previous, learn, wrong, noteLimit }) {
   const parts = [];
   const c = ctx || {};
   const rec = [c.name && `Name: ${c.name}`, c.role && `Role: ${c.role}`, c.company && `Company: ${c.company}`, c.notes && `Sender's notes about them: ${c.notes}`].filter(Boolean);
@@ -117,6 +117,8 @@ export function userPrompt({ channel, subject, body, ctx, report, findings, prev
   if (wrong && wrong.length) parts.push('<marked_wrong_by_sender>\nThe sender said these claims are wrong. Never use them again:\n- ' + wrong.join('\n- ') + '\n</marked_wrong_by_sender>');
   if (previous) parts.push(`<previous_message_they_did_not_answer sent="${previous.sentAt || ''}">\n${previous.subject ? `Subject: ${previous.subject}\n\n` : ''}${previous.body}\n</previous_message_they_did_not_answer>`);
   parts.push(`<message channel="${channel}">\n${channel === 'email' ? `Subject: ${subject || '(none)'}\n\n` : ''}${body}\n</message>`);
+  // AI models can't count characters. Coldbrew counts, and the AI is told the real number.
+  if (channel === 'linkedin_note' && noteLimit) parts.push(`<length_measured_by_code>\nThis note is exactly ${String(body || '').length} characters, spaces and punctuation included. The limit is ${noteLimit}. It is ${String(body || '').length <= noteLimit ? 'within' : 'OVER'} the limit. Use this number; never estimate length yourself.\n</length_measured_by_code>`);
   if (report && report.flags && report.flags.length) parts.push('<quick_checks>\nAutomatic checks already found:\n- ' + report.flags.join('\n- ') + '\n</quick_checks>');
   if (findings && findings.length) parts.push('<what_worked_in_the_senders_own_sends>\nReal reply data from this sender. Weigh it heavily when it disagrees with general advice.\n- ' + findings.join('\n- ') + '\n</what_worked_in_the_senders_own_sends>');
   parts.push('Grade this message and rewrite it.');
@@ -124,6 +126,12 @@ export function userPrompt({ channel, subject, body, ctx, report, findings, prev
 }
 
 const str = (x) => String(x ?? '');
+// If the code count says a note fits, any "too long" fail from the AI is wrong: drop it before the score is capped.
+const LENGTH_RULE = /\b(characters?|char limit|length|too long|over the limit|limit)\b/i;
+export function dropFalseLength(obj, { channel, body, noteLimit }) {
+  if (!obj || channel !== 'linkedin_note' || !noteLimit || String(body || '').length > noteLimit || !Array.isArray(obj.must_fails)) return obj;
+  return { ...obj, must_fails: obj.must_fails.filter((m) => !LENGTH_RULE.test(`${m && m.rule} ${m && m.fix}`)) };
+}
 export function normalizeResult(obj) {
   const r = {
     score: Math.max(0, Math.min(100, Math.round(Number(obj.score) || 0))),
@@ -145,7 +153,7 @@ export function normalizeResult(obj) {
 export async function review(settings, input, onStage = () => {}) {
   onStage('Grading...');
   const r = await callJSON(settings, { system: systemPrompt(input), user: userPrompt(input), schema: RESULT_SCHEMA, maxTokens: 4000 });
-  const out = normalizeResult(r.json);
+  const out = normalizeResult(dropFalseLength(r.json, input));
   // A rewrite of a LinkedIn note has to fit the note limit, spaces and periods included.
   if (input.channel === 'linkedin_note' && input.noteLimit && out.rewrite_body && out.rewrite_body.length > input.noteLimit) {
     onStage('Trimming to fit...');

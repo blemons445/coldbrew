@@ -142,3 +142,17 @@ test('A message in a conversation that already had history is logged once, as a 
   assert.equal(mine.length, 1);
   assert.equal(mine[0].goal, 'reply');
 });
+
+test('one invite seen as "Simon" and logged as "Simon Akrouche" is one entry (Bruce, Dec 17)', async () => {
+  const { absorb, emptyWatch, sameSendPerson } = await import('../src/watch.js');
+  const at = '2026-12-17T20:00:00.000Z';
+  const log = [{ id: 'a', channel: 'linkedin_note', name: 'Simon Akrouche', body: 'Simon, your 3 paths for 2027 stuck with me.', sentAt: '2026-12-17T19:58:00.000Z', status: 'sent', score: 81 }];
+  const r = absorb(emptyWatch(), log, [{ id: 'e1', type: 'invite', name: 'Simon', url: '', note: '', at }], { now: Date.parse(at) });
+  assert.equal(r.log.filter((e) => e.channel === 'linkedin_note').length, 1);
+  assert.equal(r.log[0].name, 'Simon Akrouche');
+  assert.equal(r.log[0].score, 81);
+  // A different Simon, or the same first name hours later, stays separate.
+  assert.equal(sameSendPerson('Simon', 'Simon Akrouche', at, '2026-12-17T23:00:00.000Z'), false);
+  assert.equal(sameSendPerson('Simon Lee', 'Simon Akrouche', at, at), false);
+  assert.equal(sameSendPerson('Simon', 'Simone Ray', at, at), false);
+});

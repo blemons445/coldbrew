@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { findBanned, findOffLimits, phraseRe } from '../src/banned.js';
 import { migrateSettings, priceOf, usdOf, setupGap, modelOf } from '../src/providers.js';
 import { normalizeResult, systemPrompt, userPrompt, copyPrompt } from '../src/ai.js';
+import { dropFalseLength as dfl } from '../src/ai.js';
 
 test('banned phrases: all ten built-ins are caught, with what to do instead', () => {
   const text = "I hope this email finds you well. I'm reaching out because I came across your profile. I know you're busy, but could I pick your brain? I'm passionate about audit and want to leverage your expertise. Don't hesitate to reply, we can circle back. Just following up.";
@@ -85,4 +86,20 @@ test('Reply to them is a goal and grades a short answer fairly', async () => {
   assert.equal(Object.keys(GOALS)[0], 'cold');
   const r = analyze('Hi Dana, Tuesday at 2 works great. Want me to send a calendar invite?', { channel: 'linkedin_msg', goal: 'reply', ctx: { name: 'Dana Hanson' } });
   assert.ok(!r.fixes.some((f) => /reason for picking them|cold hook/i.test(f.text)), JSON.stringify(r.fixes));
+});
+
+test('a 188-character note is never failed for length (Bruce, Simon note)', () => {
+  const body = 'Simon, your 3 paths for 2027 stuck with me, esp. the micro-agency of one. I\u2019m a Texas A&M marketing student building AI tools. Which of the three would you bet on for someone starting out?';
+  assert.equal(body.length, 188);
+  const ai = { score: 82, must_fails: [{ rule: "200 characters or fewer including spaces (LinkedIn's hard limit)", quote: body, fix: 'Cut to 200 characters' }] };
+  const r = normalizeResult(dfl(ai, { channel: 'linkedin_note', body, noteLimit: 200 }));
+  assert.equal(r.must_fails.length, 0);
+  assert.equal(r.score, 82);
+  // A note that really is over keeps the fail.
+  const long = body + ' '.repeat(20);
+  assert.equal(normalizeResult(dfl(ai, { channel: 'linkedin_note', body: long, noteLimit: 200 })).must_fails.length, 1);
+  // Other must fails stay.
+  const other = { score: 80, must_fails: [{ rule: 'Never invent facts', quote: 'x', fix: 'remove it' }] };
+  assert.equal(normalizeResult(dfl(other, { channel: 'linkedin_note', body, noteLimit: 200 })).must_fails.length, 1);
+  assert.match(userPrompt({ channel: 'linkedin_note', body, noteLimit: 200 }), /exactly 188 characters/);
 });
