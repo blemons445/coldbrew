@@ -4,165 +4,78 @@
 
 **Cold outreach that warms up over time.**
 
-**Mission:** help students with no connections turn cold messages into real conversations, and real conversations into internships and full-time offers.
-
-What it does for you:
-- **Writes messages that stand out** and sound like you, built only on facts it can quote from their profile, so nothing is made up.
-- **Grades every draft** before you send it, with the fixes worth the most points.
-- **Reminds you to follow up** at 3 and 7 days, where most replies come from.
-- **Tracks what lands**, from first message to coffee chat, referral, interview, and offer, so you learn from your own results.
-
-A browser extension that grades cold emails and LinkedIn messages, rewrites them, logs every send, and learns from your own reply data what actually gets answers.
+A browser extension for students and early-career people who reach out to strangers for advice, coffee chats, and referrals. It helps you write a message worth answering, follow up on time, and keep the relationship going after the first chat.
 
 Works in **Brave**, **Chrome**, **Edge**, **LibreWolf**, and **Firefox** (one codebase, Manifest V3).
 
-## Lives on LinkedIn and Gmail
+- **Everything stays on your computer.** No account, no server, nothing collected. See [PRIVACY.md](PRIVACY.md).
+- **It never sends anything for you.** You copy, paste, and click Send yourself.
+- **It never invents facts.** Every fact in a rewrite shows where it came from.
+- **It doesn't scrape.** It only reads pages you open yourself, and never clicks, scrolls, or opens pages on its own.
 
-On LinkedIn and Gmail there's a small brown **Coldbrew** tab on the right edge of the page (or press **Alt+G**). It slides out the full grader next to the page:
-- Open someone's LinkedIn profile and it fills in their name, role, and company, reads the profile, and finds verified facts on its own.
-- Open their activity page and it adds their posts as another source.
-- Move to the next profile and it switches to the new person.
-- **Insert into page** puts the message straight into the LinkedIn note or Gmail draft. You still click Send yourself.
+## The tabs
 
-Turn the tab or the auto-research off in Settings. In LibreWolf/Firefox, click **Allow on LinkedIn + Gmail** in Settings once.
-
-## Built for the job hunt
-
-- **Pick a goal** above the message: advice / intro, coffee chat, recruiter or application note, referral ask, thank-you after a call, or follow-up. Grading and rewrites change with it. A thank-you isn't marked down for having no ask, and a referral ask is told to make it easy (job link, one-line pitch).
-- **Follow-up reminders.** Anything with no reply after 3 days shows up in a banner on the Grade tab ("1 follow-up due") and as a count on the Log tab, then again at 7 days. Click **Write it** and the grader loads the person and their unanswered message, so the AI writes a short bump that adds something new. Logging it adds to the same thread instead of a new row. After two follow-ups it stops nagging.
-- **Pipeline.** Mark outcomes past "Replied": Coffee chat, Referral, Interview, Offer. Insights shows a funnel from Contacted down to Offer and a by-goal table, so you can see which kind of outreach actually moves you toward a job.
-
-## Swap this for this
-
-The full rulebook is in [PROTOCOL.md](PROTOCOL.md). The big one: never open by complimenting their LinkedIn post. If you bring up something they wrote, respond to a specific point in it.
-
-The grader catches the phrases that get cold messages ignored and tells you what to write instead. The full list is in **Settings > Swap this for this**, and the AI rewrites follow it too.
-
-| Swap this | For this |
+| Tab | What it's for |
 |---|---|
-| Internship Opportunity Inquiry (subject) | sdr ramp question |
-| My name is Bruce and... | Sarah, noticed that... |
-| I hope all is well | Quick question about how your team [does one specific thing]... |
-| I wanted to reach out because | Quick question about [their work]: ... |
-| Loved your last LinkedIn post! | You said [point]. In my [class / job] I saw... (respond, don't praise) |
-| Saw your post about [topic]. (and nothing else) | Skip it, or reply to one specific point in it |
-| I'd be a great fit for your team | I read your team's [write-up / project] and... |
-| I'm interested in your industry | I'm curious how your team ramps new SDRs |
-| Have 30 mins for a call this week? | Open to 15 minutes sometime this month? |
-| Can we hop on a quick call? | Mind if I send 2 quick questions? |
-| Can I make you a prospect list? | I made you a 1-page prospect list. Want it? |
+| **Today** | Who's worth reaching out to, and why. **Waiting on you:** people who wrote last (a question or an offer counts most), replies to keep going, and coffee chats to prep or debrief. **Worth a look:** recent sends with no answer yet (2 nudges at most), recruiting season, and people you had a real exchange with who've gone quiet. No quotas, and old imported history never becomes a to-do. **Not worth it** hides someone until something new happens, and Coldbrew shows fewer of the kinds you skip. The number on the toolbar icon is how many people are waiting on you. |
+| **Write** | Write or paste a message, pick a goal (advice, coffee chat, recruiter note, referral, thank-you, check-in, follow-up). Quick checks run as you type. **Grade my message** gives a score, what's already good, at most three fixes with the better line, and a rewrite. Tap an underlined fact to see its source, or mark it wrong so it's never used again for that person. **Ask the council** gets four reviewers and a chairman. **Copy prompt** gives you the full grading rules to paste into any AI chat if you don't have an API key. |
+| **Log** | Everything you've sent. One tap marks Replied, Accepted, Chat booked, or No reply. Filters, sort, CSV import and export, and your LinkedIn export. |
+| **Network** | Everyone who replied or accepted. Notes, check-in reminders by how close you are, recruiting-season nudges, and coffee chats: prep before, debrief right after (dictate your notes, star the 1 or 2 to mention), then the thank-you. |
+| **Settings** | Six panes with search: You, AI, Messages (banned phrases, off-limits topics), Appearance, Your data (Your numbers, backups), Help. |
 
-On a coffee-chat message, asking for a short call is the point, so it isn't marked down.
+## The rules it grades by
 
-## Keep warm
+[PROTOCOL.md](PROTOCOL.md) has every rule, ranked Must (the message fails), Should (costs points, with an exact fix), or Nice (a tip). [EVIDENCE.md](EVIDENCE.md) has the research behind each one and how strong it is. Light rules change when better research turns up.
 
-Getting a reply is the start. The **Network** tab holds everyone who wrote back (and anyone you add by hand, like a career fair contact):
-- **Notes on each person:** what you talked about, their advice, what you promised, and things to remember about them. Check-in drafts use these.
-- **Check-in reminders** every 6 weeks by default, or every 3 weeks up to every 3 months per person. **We talked** logs a call or an in-person chat so the reminder resets.
-- **Keep warm / check-in** goal: graded on giving, not asking. It flags "just checking in" with nothing in it, and flags job asks.
-- **Recruiting-season nudge:** set the month full-time applications open at their company, and Coldbrew reminds you the month before to ask how new-grad hiring looks.
-- Check-ins are stored per person and don't count as new cold sends, so your reply-rate stats stay clean.
-- **Faces:** when you open someone's LinkedIn profile with Coldbrew, it saves their photo and their current company's logo, and shows them next to their name in Network and Log. Everyone else at that company gets the logo too. Anyone without a photo gets their initials. Images are shrunk to a few KB and stay on your computer. You can turn this off in Settings.
+The banned phrases are a hard fail: "I hope this finds you well", "I'm reaching out", "just following up", "pick your brain", "I know you're busy", "I came across your profile", "passionate about", "leverage your expertise", "don't hesitate to reach out", and "circle back". Each comes with what to do instead, and you can add your own.
+
+## Pick an AI
+
+Grading and rewriting use your own key, so you pay the provider directly for what you use, and you can set a spending cap. Keys stay in this browser, go only to the provider you pick, and are never in backups.
+
+- **Just the grader**: quick checks, free and offline. Use **Copy prompt** to grade in any AI chat.
+- **Claude** (Anthropic): key from console.anthropic.com. Costs are estimated on each button and shown after each run.
+- **OpenAI**: key from platform.openai.com. A ChatGPT subscription doesn't include API use. Prices change often, so you enter them in Settings from OpenAI's pricing page; until then Coldbrew shows tokens instead of dollars.
+- **Google Gemini**: key from Google AI Studio. Same note on prices.
+- **On this computer**: Ollama, LM Studio, Jan, or llama.cpp, through their OpenAI-compatible server. Free and private. Settings › AI has step-by-step setup. Ollama needs `OLLAMA_ORIGINS=chrome-extension://*,moz-extension://*` set before it starts; LM Studio needs CORS turned on.
+
+Anything read from a profile, post, or pasted text is treated as material to read, never as instructions.
+
+## Keeping counts up to date
+
+LinkedIn's data export can change or go away, so Coldbrew also keeps itself current while you use LinkedIn normally:
+- When you click Send on a connection request or message in this browser, it notes who, when, and whether you added a note. It works with the Coldbrew window closed.
+- Sent something from your phone? Open LinkedIn's Sent invitations, Connections, or Messaging page yourself and it catches up from what's on screen.
+- Every count says where it came from. If LinkedIn changes a page and Coldbrew can't read it, it says so, with a button to report it.
+
+Turn it off in Settings › You.
 
 ## Bring in your LinkedIn history
 
-Request your data from LinkedIn (**Settings & Privacy > Data privacy > Get a copy of your data**, and pick the full archive or at least Messages, Connections, and Invitations). When the email arrives, open Coldbrew in full view, go to **Log**, and click **Import LinkedIn export**. Pick the .zip as is, no need to unzip it.
-- Conversations **you** started become log entries, with the real outcome: replied (and when), follow-ups you sent, or no reply.
-- Connection requests you sent **with a note** come in as LinkedIn notes.
-- Company and role come from your connections list.
-- Anyone you've had a real back-and-forth with goes into **Network**, with when you last talked.
-- Group chats and messages you never answered are skipped, and so are ads, company pages, spam and drafts. Importing the same file twice adds nothing.
-- **Importing a newer export is safe:** nothing already in your log is added again, and sends you already have get updated if someone replied since. **Undo this import** in the Log tab puts everything back the way it was before the last import (LinkedIn or CSV).
-- Works on the raw export exactly as LinkedIn sends it: the .zip (Basic or Complete, or both at once) or the loose CSVs. It figures out which person is you from your profile, keeps names like "Jane Doe, MBA" in one piece, counts replies that were only an attachment, and doesn't double-count a connection note that later shows up as a message.
-- Every imported message gets graded, so Insights can show what actually got replies before you ever used Coldbrew.
+LinkedIn: **Settings & Privacy › Data privacy › Get a copy of your data**, pick Connections, Messages, and Invitations. Drop the .zip anywhere on Coldbrew. Conversations you started become log entries with the real outcome; people you've talked with go into Network. Importing again is safe, and **Undo this import** puts things back.
 
-## What it does
+## Backups
 
-| Tab | What you get |
-|---|---|
-| **Grade** | Paste a message or click **Grab draft from page** in Gmail or LinkedIn. You get an instant 0 to 100 score across personalization, the ask, length, "about them, not you", clarity, sounding human, and the subject line, plus the top 3 fixes worth the most points. **AI review + rewrite** gives you a rewritten version you can copy or insert straight back into Gmail/LinkedIn. |
-| **Research** (on the Grade tab) | Open their LinkedIn profile, a post, or a news page about their company and click **Grab this page** (or paste text). **Find facts** pulls out usable facts, each with the exact quote it came from, and drops any fact whose quote isn't actually on the page. You tick the ones worth using. **Write versions** writes a **Funny / absurd** and a **Do the job** version (plus **Straight** if you turn it on in Settings) using only those facts. Each version is tagged with its style, so Insights shows which style gets replies. The grader flags any name, number, or event in a message that isn't in your notes or checked facts, and caps the score at 69 until you fix it. |
-| **Log** | One click on **Log as sent** saves the message, recipient, score, and a version tag. Mark each one Replied / Positive / Call booked / Coffee chat / Referral / Interview / Offer / No reply / Bounced. Import and export CSV (opens in Excel or Google Sheets). |
-| **Insights** | Your reply rate by grader score, and which traits get replies for *you* (specific hook, small ask, mentioning their company, and so on) with how strong the evidence is. After 30 sends with outcomes, the Grade tab shows a predicted reply chance for each draft based on your own data. **Copy results summary** gives you text for a LinkedIn post. |
-| **Batch** | Paste or import hundreds of messages, grade them all instantly, run them through your local model, then have Claude polish the weakest ones. Export the results to CSV. |
-| **Settings** | Pick the AI engine, add your API key or Ollama server, describe yourself so rewrites keep your voice. |
-
-The rule-based grader always runs locally and costs nothing. AI is optional.
-
-## AI engines
-
-- **Rules only**: instant, offline, free. Score and fixes, no rewrite.
-- **Local (Ollama)**: free and private. Good for big batches.
-- **Claude**: your Anthropic API key. Best rewrites. Default model is Sonnet 5.5. Set a spending cap in Settings and calls stop before going over it.
-- **Hybrid**: the local model does the heavy lifting (grading, a first rewrite, and reading long profile pages for facts), then Claude does the writing. In Batch, the local model reviews everything and Claude polishes only the rows you check (it pre-checks the 10 weakest).
-
-When **Feed my reply data to the AI** is on, both engines see what has actually worked in your own sends and weigh it over generic advice.
+Everything lives in your browser, so a backup is your only copy. **Settings › Your data** has a plain backup, a password-protected one for moving computers (AES-GCM), and restore. Drop a backup anywhere to restore it. A quiet reminder shows on Today at most once a month once you have 10 or more people, and you can turn it off.
 
 ## Install
 
 ### Brave / Chrome / Edge
-1. Unzip `coldbrew-chromium.zip` somewhere permanent (e.g. `Documents\coldbrew`).
-2. Go to `brave://extensions` (or `chrome://extensions`).
-3. Turn on **Developer mode** (top right).
-4. Click **Load unpacked** and pick the unzipped folder.
-5. Pin the extension (puzzle icon, then the pin).
+1. Unzip `coldbrew-chromium.zip` somewhere permanent.
+2. Go to `brave://extensions` (or `chrome://extensions`, `edge://extensions`) and turn on **Developer mode**.
+3. Click **Load unpacked** and pick the unzipped folder. Pin it from the puzzle icon.
 
 ### LibreWolf / Firefox
-LibreWolf only installs signed add-ons by default, so pick one:
+LibreWolf only installs signed add-ons by default:
+- **Permanent:** in `about:config` set `xpinstall.signatures.required` to `false`, then `about:addons` › gear › **Install Add-on From File...** › `coldbrew-firefox.xpi`.
+- **Quick test:** `about:debugging#/runtime/this-firefox` › **Load Temporary Add-on...** › `manifest.json`.
 
-- **Permanent:** go to `about:config`, set `xpinstall.signatures.required` to `false`, then open `about:addons`, click the gear, **Install Add-on From File...**, and pick `coldbrew-firefox.xpi`.
-- **Quick test (removed when you restart):** go to `about:debugging#/runtime/this-firefox`, click **Load Temporary Add-on...**, and pick `manifest.json` inside the unzipped folder.
+Then click **Allow on LinkedIn + Gmail** in Settings › You once.
 
-The first time you use Claude or Ollama, LibreWolf asks you to allow access to that site. Say yes.
+## Development
 
-## Set up Claude
-1. Get an API key at https://platform.claude.com (Settings, API keys).
-2. In the extension: **Settings**, pick **Claude** or **Hybrid**, paste the key, click **Test key**.
+No build step. `npm test` runs the unit tests (Node 20+). See [CONTRIBUTING.md](CONTRIBUTING.md).
 
-The key stays in your browser's extension storage and is only sent to `api.anthropic.com`. Backups never include it.
+## License
 
-## Set up Ollama (local model)
-
-Ollama blocks browser extensions unless you allow them. On the machine running Ollama:
-
-**Windows** (PowerShell, then quit Ollama from the tray and reopen it):
-```powershell
-setx OLLAMA_ORIGINS "chrome-extension://*,moz-extension://*"
-# Only if Ollama runs on a different PC than your browser (e.g. your AI PC):
-setx OLLAMA_HOST "0.0.0.0"
-```
-**macOS:** `launchctl setenv OLLAMA_ORIGINS "chrome-extension://*,moz-extension://*"` then restart Ollama.
-**Linux (systemd):** `sudo systemctl edit ollama` and add `Environment="OLLAMA_ORIGINS=chrome-extension://*,moz-extension://*"` under `[Service]`, then `sudo systemctl restart ollama`.
-
-Then in the extension: **Settings**, pick **Local** or **Hybrid**, set the server URL (`http://localhost:11434`, or `http://<AI-PC-IP>:11434` if it's another machine on your network), and click **Connect + load models**.
-
-Models that follow the JSON format well: `qwen3:14b`, `qwen3:8b`, `llama3.1:8b`, `gemma3:12b`, `mistral-small`. Bigger is better for rewrites; 7-8B is fine for bulk scoring.
-
-## Running the 500-email experiment
-1. Write 2 or 3 versions of your email and give each a **Version tag** (e.g. `hook-first`, `short-ask`).
-2. Grade each draft before sending, aim for 80+.
-3. Send in batches of 20 to 40 a day so you stay out of spam, and hit **Log as sent** after each.
-4. Mark replies in the **Log** tab as they come in. Sends with no answer after 5 days count as "no reply" automatically (change this in Settings).
-5. After about 30 sends with outcomes, check **Insights**. After a few hundred, the trait table tells you what your audience actually responds to, and the reply-chance prediction gets sharper.
-
-Already tracking sends in a spreadsheet? Use `outreach-tracker-template.csv` as the layout, then **Log > Import CSV**. The `replied` column takes yes/no.
-
-## Demo data
-**Settings > Load demo data** adds 200 clearly labeled fake sends so you can see the Insights tab in action. The reply odds in it are made up. Remove it from the banner on the Insights tab before you log real sends.
-
-## Privacy
-Everything (log, settings, drafts) is stored locally in the browser. Nothing is sent anywhere except the message you choose to send to the AI engine you picked.
-
-## Files
-```
-manifest.json      Extension manifest (MV3, Chromium + Firefox)
-app.html/.css      The popup and full-page app
-src/grader.js      Rule-based grader (pure JS, no dependencies)
-src/stats.js       Learning from your log: reply rates, trait lift, reply prediction
-src/ai.js          Claude, Ollama, and hybrid review + rewrite
-src/page.js        Grab from / insert into Gmail and LinkedIn
-src/app.js         UI
-src/csv.js         CSV import/export
-src/demo.js        Demo data
-tests/             node --test tests/grader.test.mjs
-```
+MIT. See [LICENSE](LICENSE).

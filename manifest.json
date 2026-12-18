@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "Coldbrew",
-  "version": "1.8.0",
-  "description": "Grade, research, and track your cold emails and LinkedIn notes. Built for students chasing internships and full-time offers.",
+  "version": "2.0.1",
+  "description": "Write better cold outreach, follow up on time, and keep relationships warm. Built for students. Everything stays on your computer.",
   "icons": {
     "16": "icons/icon-16.png",
     "32": "icons/icon-32.png",
@@ -25,6 +25,8 @@
   ],
   "host_permissions": [
     "https://api.anthropic.com/*",
+    "https://generativelanguage.googleapis.com/*",
+    "https://api.openai.com/*",
     "http://localhost/*",
     "http://127.0.0.1/*",
     "https://www.linkedin.com/*",
@@ -37,7 +39,7 @@
   ],
   "browser_specific_settings": {
     "gecko": {
-      "id": "outreach-grader@local",
+      "id": "coldbrew@blemons445",
       "strict_min_version": "128.0",
       "data_collection_permissions": {
         "required": [
@@ -56,6 +58,16 @@
         "content.js"
       ],
       "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "https://www.linkedin.com/*"
+      ],
+      "js": [
+        "linkedin-watch.js"
+      ],
+      "run_at": "document_idle",
+      "all_frames": true
     }
   ],
   "web_accessible_resources": [
@@ -72,5 +84,12 @@
         "https://mail.google.com/*"
       ]
     }
-  ]
+  ],
+  "background": {
+    "service_worker": "background.js",
+    "scripts": [
+      "background.js"
+    ]
+  },
+  "homepage_url": "https://github.com/blemons445/coldbrew"
 }

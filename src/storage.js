@@ -22,21 +22,36 @@ export async function set(key, value) {
 export const isExtension = hasExt && !!(ext.runtime && ext.runtime.id);
 
 export const DEFAULT_SETTINGS = {
-  mode: 'rules',            // rules | claude | ollama | hybrid
+  // provider (none | claude | openai | gemini | local) is set by migrateSettings, from the old mode setting if you had one
+  mode: 'rules',
+  openaiKey: '',
+  openaiModel: '',
+  geminiKey: '',
+  geminiModel: '',
+  localUrl: 'http://localhost:11434/v1',
+  localModel: '',
+  ownBanned: [],
+  offLimits: [],
+  voice: '',
+  stage: 'student',
+  backupNudge: true,
   claudeKey: '',
   claudeModel: 'claude-sonnet-5-5',
   claudeEffort: 'low',
   ollamaUrl: 'http://localhost:11434',
   ollamaModel: '',
-  noteLimit: 300,
+  noteLimit: 200, // LinkedIn free accounts; Premium is 300
   waitDays: 5,
   about: '',
   useInsights: true,
-  theme: 'auto',
+  theme: 'espresso',
+  textSize: 'large',
   claudeBudget: 5,
   autoFacts: true,
   savePhotos: true,
   showTab: true,
+  watchSends: true,
+  weeklyLimit: 100,
   styles: ['funny', 'work'],
 };
 

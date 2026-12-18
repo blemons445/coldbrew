@@ -67,3 +67,21 @@ test('a newer export updates sends you already imported instead of duplicating t
   // Repeats inside one file only count once.
   assert.equal(dedupeAgainst([], [...first.entries, ...first.entries]).length, first.entries.length);
 });
+
+test('lists every connection request you sent, note or not, for the weekly count', async () => {
+  const r = parseLinkedInExport(await load('Complete_LinkedInDataExport_12-06-2026.zip'), { now: NOW });
+  assert.ok(r.invites.length >= r.stats.notes);
+  assert.ok(r.invites.every((v) => v.name && v.sentAt && typeof v.note === 'boolean'));
+});
+
+test('keeps every 1:1 thread with whose turn it is, for Today', async () => {
+  const r = parseLinkedInExport(await load('Complete_LinkedInDataExport_12-06-2026.zip'), { now: NOW });
+  assert.ok(r.threads.length >= r.contacts.length);
+  for (const t of r.threads) {
+    assert.ok(t.key && t.name && t.conv && t.lastAt);
+    assert.equal(typeof t.lastFromYou, 'boolean');
+    assert.ok(t.theirCount + t.mineCount >= 1);
+  }
+  const jane = r.threads.find((t) => t.name === 'Jane Doe, MBA');
+  assert.ok(jane.theirCount >= 1 && jane.mineCount >= 1);
+});

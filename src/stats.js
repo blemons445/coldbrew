@@ -3,6 +3,7 @@ import { analyze, FEATURE_LABELS } from './grader.js';
 
 export const STATUSES = [
   ['sent', 'Sent, waiting'],
+  ['accepted', 'Accepted connection'],
   ['replied', 'Replied'],
   ['positive', 'Positive reply'],
   ['meeting', 'Call booked'],
@@ -15,13 +16,19 @@ export const STATUSES = [
 ];
 const REPLY = new Set(['replied', 'positive', 'meeting', 'coffee', 'referral', 'interview', 'offer']);
 // How far each status got in the job-hunt pipeline.
-export const STAGE_RANK = { sent: 0, no_reply: 0, bounced: -1, replied: 1, positive: 1, meeting: 2, coffee: 2, referral: 3, interview: 4, offer: 5 };
+export const STAGE_RANK = { sent: 0, no_reply: 0, bounced: -1, accepted: 0.5, replied: 1, positive: 1, meeting: 2, coffee: 2, referral: 3, interview: 4, offer: 5 };
 export const FUNNEL = [[0, 'Contacted'], [1, 'Replied'], [2, 'Call or coffee chat'], [3, 'Referral'], [4, 'Interview'], [5, 'Offer']];
 
 // Follow-up schedule: first nudge after 3 days, second after 7 more. Then let it go.
 export const FOLLOW_DAYS = [3, 7];
+// Follow-ups only make sense for recent sends. Past this, a no-reply is closed, not a to-do.
+export const FOLLOW_WINDOW_DAYS = 30;
 export function followUpDue(e, now = Date.now()) {
-  if (e.demo || !(e.status === 'sent' || e.status === 'no_reply')) return false;
+  if (e.demo || e.imported || !(e.status === 'sent' || e.status === 'no_reply')) return false;
+  // A connection request nobody has accepted yet can't be followed up on LinkedIn. Wait for the accept.
+  if (e.channel === 'linkedin_note') return false;
+  const sent = Date.parse(e.sentAt || '');
+  if (Number.isFinite(sent) && now - sent > FOLLOW_WINDOW_DAYS * 864e5) return false;
   const n = e.followUps || 0;
   if (n >= FOLLOW_DAYS.length) return false;
   const t = Date.parse(e.lastTouchAt || e.sentAt || '');

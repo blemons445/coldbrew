@@ -115,7 +115,7 @@ export function parseLinkedInExport(files, { me = '', now = Date.now(), waitDays
   // Group messages by conversation, 1:1 only.
   const convs = new Map();
   for (const m of msgs) (convs.get(m.conv) || convs.set(m.conv, []).get(m.conv)).push(m);
-  const entries = [], contacts = [];
+  const entries = [], contacts = [], threads = [];
   const seenPeople = new Set();
   let groupSkipped = 0, inboundSkipped = 0;
   for (const list of convs.values()) {
@@ -143,6 +143,14 @@ export function parseLinkedInExport(files, { me = '', now = Date.now(), waitDays
     const mine = list.filter((m) => isMe(m.from, m.fromUrl));
     const theirs = list.filter((m) => !isMe(m.from, m.fromUrl));
     const first = list[0];
+    // Every 1:1 thread, whoever started it, so Today can tell whose turn it is.
+    {
+      const last = list[list.length - 1], lastTheirs = theirs[theirs.length - 1], lastMine = mine[mine.length - 1];
+      let turns = 0; for (let i = 1; i < list.length; i++) if (isMe(list[i].from, list[i].fromUrl) !== isMe(list[i - 1].from, list[i - 1].fromUrl)) turns++;
+      threads.push({ key: personKey(name, conn?.company || ''), name, company: conn?.company || '', role: conn?.role || '', url: other.url || conn?.url || '', conv: first.conv,
+        lastAt: iso(last.t), lastFromYou: isMe(last.from, last.fromUrl), startedByYou: isMe(first.from, first.fromUrl), theirCount: theirs.length, mineCount: mine.length, turns,
+        lastTheirsAt: lastTheirs ? iso(lastTheirs.t) : '', lastTheirsBody: lastTheirs ? (lastTheirs.body || '(attachment)').slice(0, 400) : '', lastMineAt: lastMine ? iso(lastMine.t) : '' });
+    }
     if (isMe(first.from, first.fromUrl) && !first.body) continue; // opened with only an attachment: nothing to grade
     const base = { name, company: conn?.company || '', role: conn?.role || '', profileUrl: other.url || conn?.url || '' };
     if (isMe(first.from, first.fromUrl)) {
@@ -175,6 +183,13 @@ export function parseLinkedInExport(files, { me = '', now = Date.now(), waitDays
   for (const m of msgs) if (!isMe(m.from, m.fromUrl)) for (const k of [m.fromUrl, (m.from || '').toLowerCase()]) if (k) (inbound.get(k) || inbound.set(k, []).get(k)).push(m.t);
   const firstAfter = (url, name, t) => { const ts = [...(inbound.get(url) || []), ...(inbound.get(name.toLowerCase()) || [])].filter((x) => x > t); return ts.length ? Math.min(...ts) : null; };
   const notes = [];
+  // Every request you sent, note or not, for the weekly count.
+  const sentInvites = invites.filter((v) => /out/i.test(v['direction'] || '')).map((v) => {
+    const url = normUrl(v['inviteeprofileurl'] || v['invitee profile url'] || '');
+    const t = parseDate(v['sent at']);
+    const conn = lookup(v['to'] || '', url);
+    return { name: conn?.name || v['to'] || '', url: url || conn?.url || '', sentAt: Number.isFinite(t) ? iso(t) : '', note: !!(v['message'] || '').trim(), accepted: !!conn };
+  }).filter((v) => v.name && v.sentAt);
   for (const v of invites) {
     if (!/out/i.test(v['direction'] || '') || !(v['message'] || '').trim()) continue;
     const url = normUrl(v['inviteeprofileurl'] || v['invitee profile url'] || '');
@@ -199,7 +214,7 @@ export function parseLinkedInExport(files, { me = '', now = Date.now(), waitDays
 
   return {
     me: meName, meCandidates: candidates.slice(0, 5),
-    entries: [...entries, ...notes].sort((a, b) => b.sentAt.localeCompare(a.sentAt)), contacts,
+    entries: [...entries, ...notes].sort((a, b) => b.sentAt.localeCompare(a.sentAt)), contacts, threads, invites: sentInvites,
     stats: { messages: msgs.length, conversations: convs.size, started: entries.length, replied: entries.filter((e) => e.status === 'replied').length,
       notes: notes.length, notesReplied: notes.filter((n) => n.status === 'replied').length, contacts: contacts.length, connections: conns.length, groupSkipped, inboundSkipped, junk },
   };

@@ -97,13 +97,8 @@ export function insertIntoPage(subject, body) {
     setEditable(b, body);
     return { ok: true, where: 'Gmail draft' };
   }
-  if (/(^|\.)linkedin\.com$/.test(location.hostname)) {
-    const note = document.querySelector('textarea#custom-message, textarea[name="message"]');
-    if (note && note.offsetParent) { setValue(note, body); return { ok: true, where: 'LinkedIn note' }; }
-    const msgs = [...document.querySelectorAll('.msg-form__contenteditable[contenteditable="true"], div[role="textbox"][contenteditable="true"]')];
-    if (msgs.length) { setEditable(pickActive(msgs), body); return { ok: true, where: 'LinkedIn message' }; }
-    return { ok: false, reason: 'Open the LinkedIn note or message box first.' };
-  }
+  // Coldbrew never types on LinkedIn: its terms forbid automating the site. The app copies the text instead.
+  if (/(^|\.)linkedin\.com$/.test(location.hostname)) return { ok: false, linkedin: true, reason: 'Copied. Paste it into LinkedIn and press Send yourself.' };
   if (act && act.tagName === 'TEXTAREA') { setValue(act, body); return { ok: true, where: 'text box' }; }
   if (act && act.isContentEditable) { setEditable(act, body); return { ok: true, where: 'text box' }; }
   return { ok: false, reason: 'Click into the message box on the page first.' };
@@ -111,6 +106,41 @@ export function insertIntoPage(subject, body) {
 
 // Pull readable text about the person from the page you're on (a LinkedIn profile,
 // their activity feed, a post, a company news page). Selected text wins if there is any.
+// The LinkedIn conversation you have open, so a reply can answer what they actually said. Reads only this page,
+// including LinkedIn's chat window, which sits in a shadow root. Never clicks, scrolls or types.
+export function readChat() {
+  const out = { ok: false, name: '', url: '', convo: '' };
+  if (!/(^|\.)linkedin\.com$/.test(location.hostname)) return { ...out, reason: 'Open the LinkedIn conversation first.' };
+  const api = globalThis.chrome || globalThis.browser;
+  const shadow = (el) => { try { return el.shadowRoot || (api && api.dom && api.dom.openOrClosedShadowRoot && api.dom.openOrClosedShadowRoot(el)) || el.openOrClosedShadowRoot || null; } catch { return null; } };
+  const roots = [document];
+  for (const el of document.body.querySelectorAll(':scope > *, :scope > * > *')) { const r = shadow(el); if (r) roots.push(r); }
+  const EDITOR = '.msg-form__contenteditable[contenteditable="true"], [contenteditable="true"][role="textbox"], [contenteditable="true"][aria-label*="message" i]';
+  const eds = roots.flatMap((r) => [...r.querySelectorAll(EDITOR)]).filter((e) => e.getClientRects().length);
+  const act = document.activeElement;
+  const ed = eds.find((e) => e === act || e.contains(act) || (act && act.shadowRoot && act.shadowRoot.contains(e))) || eds[eds.length - 1];
+  if (!ed) return { ...out, reason: 'Open the conversation so its message box shows, then try again.' };
+  // Climb from the message box to the box that also holds the person's profile link and the messages.
+  let box = ed;
+  for (let x = ed.parentElement, i = 0; x && i < 16; x = x.parentElement, i++) {
+    box = x;
+    if (x.querySelector('a[href*="/in/"]') && (x.innerText || '').length > 150) break;
+  }
+  const scope = box.getRootNode && box.getRootNode() !== document && !box.querySelector('a[href*="/in/"]') ? box.getRootNode() : box;
+  const link = [...scope.querySelectorAll('a[href*="/in/"]')].find((a) => (a.innerText || a.getAttribute('aria-label') || '').trim());
+  if (link) {
+    out.name = ((link.querySelector('[aria-hidden="true"]') || link).innerText || link.getAttribute('aria-label') || '').split('\n')[0].trim();
+    try { out.url = new URL(link.getAttribute('href'), location.origin).href.split('?')[0]; } catch { /* keep empty */ }
+  }
+  const typed = (ed.innerText || '').trim();
+  let text = ((scope.innerText || scope.textContent || '')).replace(/\n{3,}/g, '\n\n');
+  if (typed) text = text.replace(typed, '');
+  out.convo = text.trim().slice(-2500);
+  out.ok = out.convo.length > 20;
+  if (!out.ok) out.reason = "Couldn't read the conversation. Scroll it into view and try again.";
+  return out;
+}
+
 export function grabResearch() {
   const clean = (t) => (t || '').replace(/ /g, ' ').replace(/[ \t]+/g, ' ').replace(/\n\s*\n+/g, '\n').trim();
   const sel = String(window.getSelection() || '').trim();
