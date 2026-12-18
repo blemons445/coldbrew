@@ -517,7 +517,7 @@ details.sub summary { font-weight: 600; font-size: 12px; }
 .supportcard .btn { text-decoration: none; }
 .fchips.found a{text-decoration:none}
 /* Tour spotlight: everything but the highlighted tab is dimmed, with an arrow under it */
-.tourspot { position: fixed; z-index: 29; border-radius: 999px; pointer-events: none; box-shadow: 0 0 0 9999px rgba(15, 9, 5, .72); outline: 2px solid var(--band-on); outline-offset: 2px; transition: top .25s ease, left .25s ease, width .25s ease, height .25s ease; }
+.tourspot { position: fixed; z-index: 29; border-radius: 12px; pointer-events: none; background: rgba(230, 196, 156, .13); box-shadow: 0 0 0 9999px rgba(15, 9, 5, .72), 0 0 22px 2px rgba(230, 196, 156, .38); transition: top .25s ease, left .25s ease, width .25s ease, height .25s ease; }
 .tourarrow { position: absolute; left: 50%; top: calc(100% + 10px); width: 0; height: 0; margin-left: -11px; border: 11px solid transparent; border-bottom: 16px solid var(--band-on); border-top: 0; animation: tourbob 1.2s ease-in-out infinite; filter: drop-shadow(0 2px 4px rgba(0,0,0,.4)); }
 @keyframes tourbob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(6px); } }
 @media (prefers-reduced-motion: reduce) { .tourarrow { animation: none; } .tourspot { transition: none; } }
@@ -529,8 +529,8 @@ details.sub summary { font-weight: 600; font-size: 12px; }
 .coach .cref { display: inline; font: inherit; font-weight: 800; padding: 0; margin: 0; border: 0; background: none; color: var(--band-on); cursor: pointer; }
 .coach .cref:hover, .coach .cref:focus-visible { color: var(--text); }
 .coach .cref.gone { opacity: .7; cursor: default; }
-.tourspot.ping { border-radius: 12px; animation: tourping 0.9s ease-in-out 3; }
-@keyframes tourping { 0%, 100% { outline-color: var(--band-on); } 50% { outline-color: transparent; } }
+.tourspot.ping { animation: tourping 0.9s ease-in-out 3; }
+@keyframes tourping { 0%, 100% { background: rgba(230, 196, 156, .13); } 50% { background: rgba(230, 196, 156, .28); } }
 @media (prefers-reduced-motion: reduce) { .tourspot.ping { animation: none; } }
 .tourspot.up .tourarrow { top: auto; bottom: calc(100% + 10px); border-bottom: 0; border-top: 16px solid var(--band-on); }
 .coach.high { bottom: 78px; }

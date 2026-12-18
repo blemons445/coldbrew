@@ -44,7 +44,9 @@ export function reveal(el) {
   for (let d = el.closest('details:not([open])'); d; d = d.parentElement && d.parentElement.closest('details:not([open])')) d.open = true;
   // Bring it near the top (below the header), so the tour card at the bottom never sits on it.
   el.style.scrollMarginTop = '110px';
-  el.scrollIntoView({ block: 'start', behavior: 'smooth' });
+  // Far away (a long Log)? Jump straight there; smooth scrolling would still be moving when the spotlight lands.
+  const far = Math.abs(el.getBoundingClientRect().top) > window.innerHeight * 1.5;
+  el.scrollIntoView({ block: 'start', behavior: far ? 'auto' : 'smooth' });
 }
 
 let backTimer = 0;

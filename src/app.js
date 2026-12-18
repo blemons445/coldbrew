@@ -315,7 +315,7 @@ function regrade() {
     $('#counter').innerHTML = `<span class="${over ? 'warn' : ''}">${c.chars || 0}/${settings.noteLimit} chars</span>`;
   } else $('#counter').textContent = `${c.words || 0} words`;
   const ctx = ctxNow();
-  $('#recSummary').textContent = [ctx.name, ctx.company].filter(Boolean).join(' · ') || '(optional, improves the grade)';
+  $('#recSummary').textContent = [ctx.name, ctx.company, ctx.role].filter(Boolean).join(' · ') || '(optional, improves the grade)';
   $('#learnWrap').classList.toggle('hidden', ['follow_up', 'checkin', 'thanks'].includes(goal));
   renderRecFace();
   renderResult(r);
@@ -1166,6 +1166,7 @@ $('#logList').addEventListener('click', async (e) => {
 });
 
 const LOG_HEADERS = ['sent_at', 'channel', 'name', 'company', 'role', 'variant', 'subject', 'body', 'score', 'grade', 'status', 'replied', 'replied_at', 'notes'];
+$('#exportLogTop').addEventListener('click', () => $('#exportLog').click());
 $('#exportLog').addEventListener('click', () => {
   if (!log.length) { toast('Nothing to export yet'); return; }
   const rows = log.map((e) => ({
@@ -2075,6 +2076,7 @@ $('#grabSource').addEventListener('click', async () => {
     const g = res && res.result;
     if (!g || !g.ok) { $('#resStatus').textContent = 'Nothing readable on this page. Select the text you want, then grab again.'; return; }
     addSource({ label: g.label, url: g.url, text: g.text });
+    if ($('#rName').value.trim()) $('#recipientBox').open = false;
     $('#resStatus').textContent = `Grabbed ${Math.round(g.text.length / 100) / 10}k characters. Grab more pages (posts, activity, news), then Find facts.`;
   } catch { $('#resStatus').textContent = "Can't read this page. Select the text and use Paste text instead."; }
 });
@@ -2197,7 +2199,8 @@ async function syncWithPage() {
       // New person: reset the recipient and research, keep your draft text.
       research = { sources: [], facts: [], work: $('#workSample').value, personKey: pc.personKey };
       $('#rName').value = pc.name || ''; $('#rCompany').value = pc.company || ''; $('#rRole').value = pc.role || ''; $('#rNotes').value = '';
-      $('#recipientBox').open = true; $('#researchBox').open = true;
+      // Research leads. The recipient folds into one line once the page told us who it is; tap it to edit.
+      $('#recipientBox').open = !pc.name; $('#researchBox').open = true;
       if (pc.composer) setChannel(pc.composer); else if (pc.host === 'linkedin') setChannel('linkedin_note');
       await autoResearch(pc, true);
     } else if (pc.personKey && pc.personKey === research.personKey && pc.url && !research.sources.some((s) => s.url === pc.url) && pc.isActivity) {

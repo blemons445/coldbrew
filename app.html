@@ -77,16 +77,7 @@
 
       <div class="wstep">
         <h4 class="wh"><span class="wn">2</span>Who's it to?</h4>
-      <details id="recipientBox" open>
-        <summary>Recipient <span id="recFace"></span><span id="recSummary" class="muted"></span></summary>
-        <div class="grid2">
-          <label>Name<input id="rName" autocomplete="off" placeholder="Sarah Lee"></label>
-          <label>Company<input id="rCompany" autocomplete="off" placeholder="Tanium"></label>
-        </div>
-        <label>Role<input id="rRole" autocomplete="off" placeholder="SDR Manager"></label>
-        <label>What you know about them<textarea id="rNotes" rows="2" placeholder="Posted about ramping new hires. Same school, class of '15."></textarea></label>
-      </details>
-      <details id="researchBox">
+      <details id="researchBox" open>
         <summary>Research <span id="resSummary" class="muted"></span></summary>
         <p class="muted small">Open their LinkedIn profile, one of their posts, or a news page about their company, then grab it. The AI can only use facts it can quote word for word, and I check every quote against the page.</p>
         <div class="row gap wrap">
@@ -105,6 +96,15 @@
         <details class="sub"><summary>Work sample for the "Do the job" style <span class="muted">(optional)</span></summary>
         <label class="small">What you'd show them<textarea id="workSample" rows="3" placeholder="e.g. 3 Austin companies that just raised and why each one fits Northwind..."></textarea></label>
         </details>
+      </details>
+      <details id="recipientBox" open>
+        <summary>Recipient <span id="recFace"></span><span id="recSummary" class="muted"></span></summary>
+        <div class="grid2">
+          <label>Name<input id="rName" autocomplete="off" placeholder="Sarah Lee"></label>
+          <label>Company<input id="rCompany" autocomplete="off" placeholder="Tanium"></label>
+        </div>
+        <label>Role<input id="rRole" autocomplete="off" placeholder="SDR Manager"></label>
+        <label>What you know about them<textarea id="rNotes" rows="2" placeholder="Posted about ramping new hires. Same school, class of '15."></textarea></label>
       </details>
       </div>
 
@@ -136,6 +136,7 @@
       <div class="row gap wrap">
         <input id="logSearch" type="search" placeholder="Search name, company, text" class="grow">
         <select id="logSort" aria-label="Sort"><option value="newest">Newest first</option><option value="oldest">Oldest first</option><option value="due">Follow-ups due first</option><option value="score_hi">Highest score</option><option value="score_lo">Lowest score</option><option value="name">Name A to Z</option></select>
+        <button id="exportLogTop" class="ghost sm" type="button" title="Download your log as a spreadsheet">Export CSV</button>
       </div>
       <div id="logChips" class="fchips" role="group" aria-label="Show only"></div>
             <p id="logSummary" class="muted small"></p>
@@ -368,6 +369,7 @@
             <button data-size="large" type="button">Large</button>
             <button data-size="larger" type="button">Larger</button>
           </div>
+          <small class="muted">Need it bigger? Press Ctrl and + (Cmd and + on a Mac) to zoom any amount. Ctrl and 0 resets it.</small>
         </div>
       </div>
 
