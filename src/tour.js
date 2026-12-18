@@ -5,7 +5,7 @@
 // in a new tab with that answer filled in; the person presses Submit there. Coldbrew itself sends nothing.
 // Empty url hides the question. entry is the form field id from a Google Forms pre-filled link (entry.123...).
 export const SURVEY = { url: '', entry: '' };
-const FOUND = ['LinkedIn post', 'A friend', 'A class or professor', 'TikTok', 'Search', 'Somewhere else'];
+const FOUND = ['LinkedIn', 'A friend or classmate', 'A professor, class or club', 'Bruce reached out to me', 'Somewhere else'];
 export const surveyLink = (answer) => {
   if (!SURVEY.url) return '';
   const u = new URL(SURVEY.url);
