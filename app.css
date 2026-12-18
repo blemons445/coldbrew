@@ -527,7 +527,7 @@ details.sub summary { font-weight: 600; font-size: 12px; }
 .coach .csteps li::marker { color: var(--band-on); font-weight: 800; }
 /* Button names in tour steps look like small buttons; tapping one rings the real button */
 .coach .cref { display: inline; font: inherit; font-weight: 800; padding: 0; margin: 0; border: 0; background: none; color: var(--band-on); cursor: pointer; }
-.coach .cref:hover, .coach .cref:focus-visible { text-decoration: underline; text-underline-offset: 3px; }
+.coach .cref:hover, .coach .cref:focus-visible { color: var(--text); }
 .coach .cref.gone { opacity: .7; cursor: default; }
 .tourspot.ping { border-radius: 12px; animation: tourping 0.9s ease-in-out 3; }
 @keyframes tourping { 0%, 100% { outline-color: var(--band-on); } 50% { outline-color: transparent; } }
