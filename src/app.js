@@ -710,9 +710,8 @@ document.addEventListener('click', async (e) => {
   if (sk) {
     e.preventDefault();
     dismissed[sk.dataset.skip] = { kind: sk.dataset.skipKind, at: new Date().toISOString() }; await set('dismissed', dismissed);
-    const pr = settings.suggestPrefs ||= { skips: {}, acts: {} };
-    (pr.skips ||= {})[sk.dataset.skipKind] = (pr.skips[sk.dataset.skipKind] || 0) + 1; persist();
-    renderToday(); toast('Got it. Coldbrew will bring them back if something new happens.');
+    // Hides this one person only. Coldbrew learns nothing from it.
+    renderToday(); toast('Hidden. They come back if something new happens.');
     return;
   }
   const ac = e.target.closest('#todoList [data-act-kind]');
@@ -738,7 +737,7 @@ function renderToday() {
   const bar = $('#demoBar');
   if (bar) { bar.classList.toggle('hidden', !hasDemo()); bar.innerHTML = 'You\'re looking at sample data. <a href="#" id="demoBarClear">Clear it</a> when you\'re ready to start.'; const c = $('#demoBarClear'); if (c) c.onclick = async (e) => { e.preventDefault(); await dropDemo(); toast('Sample data cleared'); }; }
   const card = (t) => {
-    const btn = t.action === 'ask' ? `<button class="primary sm" type="button" data-verdict="yes" data-vkey="${esc(t.key)}">Needs a reply</button><button class="secondary sm" type="button" data-verdict="no" data-vkey="${esc(t.key)}">No, just a sign-off</button>`
+    const btn = t.action === 'ask' ? `<button class="primary sm" type="button" data-verdict="yes" data-vkey="${esc(t.key)}">Needs a reply</button><button class="secondary sm" type="button" data-verdict="no" data-vkey="${esc(t.key)}">No, just a sign-off</button><span class="muted small tlearn">Coldbrew remembers this exact line</span><a href="#" class="muted small" data-skip="${esc(t.key)}" data-skip-kind="${t.kind}">Skip</a>`
       : t.action === 'open' ? `<button class="primary sm" type="button" data-openperson="${esc(t.key)}" data-act-kind="chat">Open</button>`
       : t.action === 'reply' ? (liThreadUrl(t) ? `<a class="btn primary sm" href="${esc(liThreadUrl(t))}" target="_blank" rel="noopener" data-act-kind="${t.kind}">${t.kind === 'connect' ? 'Ask for a chat' : 'Reply'}</a>` : `<button class="primary sm" type="button" data-reply="${esc(t.key)}" data-act-kind="${t.kind}">${t.kind === 'connect' ? 'Ask for a chat' : 'Reply'}</button>`)
       : t.action === 'follow' ? `<button class="primary sm" type="button" data-follow="${esc(t.id)}" data-act-kind="follow">Write</button>`

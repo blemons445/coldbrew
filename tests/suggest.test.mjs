@@ -60,7 +60,7 @@ test('Not worth it holds until something new happens, and skipped kinds fade', (
   const threads = { 'ana|': thread('ana|', { lastFromYou: false, lastTheirsAt: ago(3), lastTheirsBody: 'Can you send your resume?' }) };
   assert.equal(suggestions({ threads, now, dismissed: { 'ana|': { kind: 'reply', at: ago(1) } } }).length, 0);
   assert.equal(suggestions({ threads, now, dismissed: { 'ana|': { kind: 'reply', at: ago(5) } } }).length, 1);
-  assert.ok(kindFactor({ skips: { reconnect: 6 } }, 'reconnect') < 0.3);
+  assert.equal(kindFactor({ skips: { reconnect: 6 } }, 'reconnect'), 1); // skipping teaches nothing
   assert.equal(kindFactor({}, 'reply'), 1);
 });
 

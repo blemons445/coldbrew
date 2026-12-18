@@ -59,11 +59,10 @@ export function engagement({ thread, person, status } = {}) {
   return e;
 }
 
-// Learn from "Not worth it": a kind you keep skipping counts for less, and eventually stops showing
-// unless the reason is strong (they're waiting on you).
-export function kindFactor(prefs = {}, kind) {
-  const skip = prefs.skips?.[kind] || 0, act = prefs.acts?.[kind] || 0;
-  return (act + 2) / (act + skip + 2);
+// "Not worth it" and Skip only hide one person until something new happens. They teach Coldbrew
+// nothing (Bruce: Coldbrew calls only the clear shots), so old skip counts are ignored too.
+export function kindFactor() {
+  return 1;
 }
 
 // threads: { key: thread } from the LinkedIn import. people: saved people. net: buildNetwork(). log: entries.
