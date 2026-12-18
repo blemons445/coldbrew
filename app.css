@@ -565,3 +565,8 @@ body.popup .findit, body.panel .findit { right: 12px; bottom: 12px; padding: 8px
 .qc .qcrow .grow { flex: 1; }
 .qc .over { color: var(--bad, #c0392b); font-weight: 700; }
 body.panel .tab .col-in { padding-bottom: 72px; } /* room for the Find it button */
+.qc .qch .grow { flex: 1; }
+.qc .qcseg { flex: 0 0 auto; }
+.qc .qcseg button { flex: 0 0 auto; padding: 4px 10px; }
+.qc .qcrow { flex-wrap: nowrap; }
+.qc .qcrow > * { white-space: nowrap; flex: 0 0 auto; } .qc .qcrow > .grow { flex: 1 1 auto; min-width: 0; }

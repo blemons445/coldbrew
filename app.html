@@ -61,9 +61,10 @@
       </div>
       <p id="grabInfo" class="muted small" aria-live="polite"></p>
       <div id="qcBox" class="card qc" hidden>
-        <div class="qch"><b>Quick connect</b><span id="qcWho" class="muted small"></span></div>
+        <div class="qch"><b id="qcTitle">Quick connect</b><span id="qcWho" class="muted small"></span><span class="grow"></span>
+          <div class="seg qcseg" id="qcMode" role="radiogroup" aria-label="Quick connect or quick reply"><button type="button" role="radio" data-qm="connect" class="on">Connect</button><button type="button" role="radio" data-qm="reply">Reply</button></div></div>
         <p id="qcHint" class="muted small"></p>
-        <label for="qcCaught">What caught your eye? <span class="muted small">(your words lead, a line is plenty)</span></label>
+        <label for="qcCaught"><span id="qcAsk">What caught your eye?</span> <span class="muted small">(your words lead, a line is plenty)</span></label>
         <textarea id="qcCaught" rows="2" maxlength="600" placeholder="Their post on onboarding new reps, we're both from Katy, the talk they gave at Mays"></textarea>
         <div class="row gap wrap">
           <button id="qcWrite" class="primary sm" type="button">Write a connection note</button>
@@ -77,7 +78,7 @@
             <button id="qcCopy" class="primary sm" type="button">Copy</button>
           </div>
           <p id="qcCheck" class="small"></p>
-          <p class="muted small">Next: click Connect on LinkedIn, then Add a note, and paste. Coldbrew logs it when you send.</p>
+          <p id="qcNext" class="muted small">Next: click Connect on LinkedIn, then Add a note, and paste. Coldbrew logs it when you send.</p>
         </div>
       </div>
 

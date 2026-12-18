@@ -2200,12 +2200,47 @@ function renderVersions(r) {
 /* ---------------- Quick connect: the drawer's fast path on LinkedIn ----------------
    Your reason leads, Coldbrew writes one note under the limit from verified facts, you copy it,
    click Connect yourself and paste. Never clicks or types on LinkedIn. The send watcher logs it. */
-const qc = { shown: [], on: '' };
+const qc = { shown: [], on: '', mode: 'connect', url: '', picked: false };
+const QC_TEXT = {
+  connect: { title: 'Quick connect', ask: 'What caught your eye?', write: 'Write a connection note', ph: "Their post on onboarding new reps, we're both from Katy, the talk they gave at Mays",
+    next: 'Next: click Connect on LinkedIn, then Add a note, and paste. Coldbrew logs it when you send.' },
+  reply: { title: 'Quick reply', ask: 'What do you want to say?', write: 'Write a reply', ph: 'Thank them, Tuesday at 2 works, ask what I should read before we talk',
+    next: 'Next: paste it into the chat, read it once, and hit send yourself.' },
+};
+function qcSetMode(m) {
+  if (m === qc.mode) return;
+  qc.mode = m; qc.shown = []; $('#qcOut').hidden = true; $('#qcNote').value = ''; $('#qcCheck').textContent = '';
+  qcLabels();
+}
+function qcLabels() {
+  const t = QC_TEXT[qc.mode];
+  $('#qcTitle').textContent = t.title; $('#qcAsk').textContent = t.ask; $('#qcWrite').textContent = t.write;
+  $('#qcCaught').placeholder = t.ph; $('#qcNext').textContent = t.next;
+  document.querySelectorAll('#qcMode button').forEach((b) => { const on = b.dataset.qm === qc.mode; b.classList.toggle('on', on); b.setAttribute('aria-checked', String(on)); });
+}
+$('#qcMode').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-qm]'); if (!b) return;
+  qc.picked = true; qcSetMode(b.dataset.qm); qcRender(qc.pc);
+});
 const firstName = (n) => String(n || '').trim().split(/\s+/)[0].toLowerCase();
 function qcRender(pc) {
   const box = $('#qcBox');
   if (!isPanel || !pc || pc.host !== 'linkedin') { box.hidden = true; return; }
   box.hidden = false;
+  qc.pc = pc;
+  // Pick the mode from the page: a chat means reply, a profile or post means connect. Your own pick wins until the page changes.
+  const inChat = /\/messaging\//.test(pc.url || '') || (!pc.personKey && pc.composer === 'linkedin_msg');
+  if (pc.url && pc.url !== qc.url) {
+    if (qc.mode === 'reply' && qc.url) { qc.shown = []; $('#qcOut').hidden = true; $('#qcNote').value = ''; $('#qcCaught').value = ''; $('#qcCheck').textContent = ''; }
+    qc.url = pc.url; qc.picked = false;
+  }
+  if (!qc.picked) qcSetMode(inChat ? 'reply' : 'connect');
+  qcLabels();
+  if (qc.mode === 'reply') {
+    $('#qcWho').textContent = ''; $('#qcPost').hidden = true;
+    $('#qcHint').textContent = inChat || pc.composer === 'linkedin_msg' ? '' : 'Open the chat you want to answer, then write.';
+    return;
+  }
   const name = $('#rName').value.trim();
   const onProfile = !!pc.personKey;
   $('#qcWho').textContent = name ? `for ${name}${qc.on === 'post' ? ', from their post' : ''}` : '';
@@ -2214,6 +2249,10 @@ function qcRender(pc) {
 }
 function qcReset() { qc.shown = []; $('#qcOut').hidden = true; $('#qcNote').value = ''; $('#qcCaught').value = ''; $('#qcCheck').textContent = ''; }
 function qcCount() {
+  if (qc.mode === 'reply') {
+    const w = $('#qcNote').value.trim().split(/\s+/).filter(Boolean).length;
+    $('#qcCount').textContent = `${w} word${w === 1 ? '' : 's'}`; $('#qcCopy').disabled = !w; return;
+  }
   const n = $('#qcNote').value.length, lim = settings.noteLimit;
   $('#qcCount').innerHTML = n > lim ? `<span class="over">${n}/${lim} characters. Over LinkedIn's limit.</span>` : `${n}/${lim} characters`;
   $('#qcCopy').disabled = !n;
@@ -2236,7 +2275,9 @@ $('#qcPost').addEventListener('click', async () => {
 });
 async function qcWrite() {
   if (needsAI()) return;
-  await requestOrigins(originsFor());
+  const perm = requestOrigins(originsFor());
+  if (qc.mode === 'reply') { await perm; return qcReply(); }
+  await perm;
   // Facts may still be on their way from the auto-read. Wait for them (up to 30 seconds) so the note can use them.
   for (let i = 0; i < 60 && $('#findFacts').disabled; i++) await new Promise((r) => setTimeout(r, 500));
   const btns = [$('#qcWrite'), $('#qcAgain')];
@@ -2264,6 +2305,37 @@ async function qcWrite() {
       : fc.active && fc.claims.length ? '✓ Every detail about them matches your facts.' : '';
     $('#qcAgain').hidden = false;
   } catch (e) { toast(e.message || 'Could not write a note. Try again.'); }
+  finally { btns.forEach((b) => { b.disabled = false; }); $('#qcWrite').textContent = label; }
+}
+// Quick reply: reads the chat you have open (only that one), your gist leads, one reply. You paste and send.
+async function qcReply() {
+  let c;
+  try { c = await readChatAllFrames(); } catch { c = null; }
+  if (!c || !c.ok) { try { c = await runOnPage(readChat, []); } catch { /* keep the first answer */ } }
+  if (!c || !c.ok) { toast((c && c.reason) || 'Open the LinkedIn conversation, then try again.'); return; }
+  const btns = [$('#qcWrite'), $('#qcAgain')];
+  btns.forEach((b) => { b.disabled = true; });
+  const label = $('#qcWrite').textContent;
+  $('#qcWrite').innerHTML = '<span class="spinner"></span> Writing...';
+  $('#qcWho').textContent = c.name ? `to ${c.name}` : '';
+  try {
+    const lead = $('#qcCaught').value.trim();
+    const ctx = { name: c.name || '', company: '', role: '', notes: `The conversation so far (most recent at the bottom):\n${c.convo}`, facts: [], work: $('#workSample').value.trim(), about: settings.about || '' };
+    const styles = stylesFor(settings.styles, ctx.work, settings.tone || {});
+    const r = await writeVersions(settings, {
+      channel: 'linkedin_msg', ctx, facts: [{ fact: ctx.notes, quote: '' }], work: ctx.work, styles: [styles[qc.shown.length % styles.length]],
+      about: settings.about, voice: settings.voice || '', tone: settings.tone || {}, noteLimit: settings.noteLimit,
+      findings: [], goal: 'reply', banned: settings.ownBanned || [], offLimits: settings.offLimits || [],
+      lead, avoid: qc.shown.slice(-3),
+    });
+    const v = r.versions[0];
+    qc.shown.push(v.body);
+    $('#qcNote').value = v.body; $('#qcOut').hidden = false; qcCount();
+    const fc = analyze(v.body, { channel: 'linkedin_msg', goal: 'reply', ctx: { ...ctx, notes: [ctx.notes, lead].filter(Boolean).join('\n') } }).factCheck;
+    const chk = $('#qcCheck');
+    chk.className = 'small ' + (fc.unsupported.length ? 'warn' : '');
+    chk.textContent = fc.unsupported.length ? `Check this before sending: ${fc.unsupported[0].reasons[0]} in "${fc.unsupported[0].sentence.slice(0, 80)}".` : '';
+  } catch (e) { toast(e.message || 'Could not write a reply. Try again.'); }
   finally { btns.forEach((b) => { b.disabled = false; }); $('#qcWrite').textContent = label; }
 }
 $('#qcWrite').addEventListener('click', qcWrite);
