@@ -222,7 +222,15 @@ export function pageContext() {
     }
     const note = document.querySelector('textarea#custom-message, textarea[name="message"]');
     if (note && note.offsetParent) out.composer = 'linkedin_note';
-    else if (document.querySelector('.msg-form__contenteditable[contenteditable="true"]')) out.composer = 'linkedin_msg';
+    else {
+      // LinkedIn's pop-up chat can live inside a sealed-off (shadow) section, so look there too.
+      const api = globalThis.chrome || globalThis.browser;
+      const shadow = (el) => { try { return el.shadowRoot || (api && api.dom && api.dom.openOrClosedShadowRoot && api.dom.openOrClosedShadowRoot(el)) || el.openOrClosedShadowRoot || null; } catch { return null; } };
+      const roots = [document];
+      for (const el of document.body.querySelectorAll(':scope > *, :scope > * > *')) { const r = shadow(el); if (r) roots.push(r); }
+      const ED = '.msg-form__contenteditable[contenteditable="true"], [contenteditable="true"][role="textbox"][aria-label*="message" i]';
+      if (roots.some((r) => [...r.querySelectorAll(ED)].some((e) => e.getClientRects().length))) out.composer = 'linkedin_msg';
+    }
     if (!out.name) {
       const t = document.querySelector('.msg-entity-lockup__entity-title, .msg-overlay-bubble-header__title');
       if (t) out.name = t.innerText.trim();

@@ -2229,7 +2229,7 @@ function qcRender(pc) {
   box.hidden = false;
   qc.pc = pc;
   // Pick the mode from the page: a chat means reply, a profile or post means connect. Your own pick wins until the page changes.
-  const inChat = /\/messaging\//.test(pc.url || '') || (!pc.personKey && pc.composer === 'linkedin_msg');
+  const inChat = /\/messaging\//.test(pc.url || '') || pc.composer === 'linkedin_msg';
   if (pc.url && pc.url !== qc.url) {
     if (qc.mode === 'reply' && qc.url) { qc.shown = []; $('#qcOut').hidden = true; $('#qcNote').value = ''; $('#qcCaught').value = ''; $('#qcCheck').textContent = ''; }
     qc.url = pc.url; qc.picked = false;
@@ -2320,7 +2320,9 @@ async function qcReply() {
   $('#qcWho').textContent = c.name ? `to ${c.name}` : '';
   try {
     const lead = $('#qcCaught').value.trim();
-    const ctx = { name: c.name || '', company: '', role: '', notes: `The conversation so far (most recent at the bottom):\n${c.convo}`, facts: [], work: $('#workSample').value.trim(), about: settings.about || '' };
+    // Whoever wrote last decides the job: answer them, or nudge them if your messages are the last ones.
+    const turn = 'First check who wrote last in the conversation. If the last message or messages are from the sender (shown as "You") and the other person has not answered, this is a follow-up, not a reply: do not answer your own message, do not repeat the earlier ask word for word, do not guilt them for not replying. Keep it shorter than the last message, add one small new reason or an easier version of the ask, and assume they are busy. If the other person wrote last, answer what they said first.';
+    const ctx = { name: c.name || '', company: '', role: '', notes: `${turn}\n\nThe conversation so far (most recent at the bottom):\n${c.convo}`, facts: [], work: $('#workSample').value.trim(), about: settings.about || '' };
     const styles = stylesFor(settings.styles, ctx.work, settings.tone || {});
     const r = await writeVersions(settings, {
       channel: 'linkedin_msg', ctx, facts: [{ fact: ctx.notes, quote: '' }], work: ctx.work, styles: [styles[qc.shown.length % styles.length]],
