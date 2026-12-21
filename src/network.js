@@ -2,8 +2,18 @@
 // Pure functions, so they run in Node tests too.
 import { isReply, STAGE_RANK } from './stats.js';
 
-export const CADENCES = [[21, 'Every 3 weeks'], [42, 'Every 6 weeks'], [56, 'Every 8 weeks'], [84, 'Every 3 months']];
-export const DEFAULT_CADENCE = 42;
+// Check-in tiers, by how close you are (see PROTOCOL.md, "Keep warm", and EVIDENCE.md):
+// close (mentors, anyone who referred you) every 6 to 8 weeks, after a coffee chat every 3 months,
+// people you've only connected with every 6 months. You can change anyone's tier.
+export const TIERS = [[49, 'Close: every 6 to 8 weeks'], [90, 'Had a chat: every 3 months'], [180, 'Light: every 6 months']];
+export const CADENCES = TIERS;
+export const DEFAULT_CADENCE = 90;
+// The starting tier, from how far things got with them.
+export function defaultCadence(status) {
+  if (['referral', 'interview', 'offer'].includes(status)) return 49;
+  if (['meeting', 'coffee'].includes(status)) return 90;
+  return 180; // replied or accepted, no chat yet
+}
 export const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 export const QUIET_DAYS = 90;
 
@@ -24,7 +34,7 @@ const DAY = 864e5;
 export function buildNetwork(log, people = {}, now = Date.now()) {
   const map = new Map();
   for (const e of log) {
-    if (e.demo || !e.name || !isReply(e)) continue;
+    if (e.demo || !e.name || !(isReply(e) || e.status === 'accepted')) continue;
     const key = personKey(e.name, e.company);
     const cur = map.get(key) || { key, name: e.name, company: e.company || '', role: e.role || '', channel: e.channel, status: e.status, entryIds: [], lastTouchAt: '' };
     cur.entryIds.push(e.id);
@@ -38,12 +48,13 @@ export function buildNetwork(log, people = {}, now = Date.now()) {
     const cur = map.get(key) || { key, name: p.name, company: p.company || '', role: p.role || '', channel: p.channel || 'email', status: p.status || 'replied', entryIds: [], lastTouchAt: '' };
     const touches = p.touches || [];
     map.set(key, {
-      ...cur, notes: p.notes || '', remember: p.remember || '', cadence: p.cadence || DEFAULT_CADENCE, recruitMonth: p.recruitMonth || 0,
+      ...cur, notes: p.notes || '', remember: p.remember || '', cadence: p.cadence || defaultCadence(cur.status), recruitMonth: p.recruitMonth || 0,
+      chat: p.chat || null,
       touches, manual: !!p.manual, role: p.role || cur.role,
       lastTouchAt: latest(cur.lastTouchAt, p.addedAt, ...touches.map((t) => t.at)),
     });
   }
-  return [...map.values()].map((p) => withTiming({ cadence: DEFAULT_CADENCE, recruitMonth: 0, notes: '', remember: '', touches: [], ...p }, now))
+  return [...map.values()].map((p) => withTiming({ recruitMonth: 0, notes: '', remember: '', touches: [], ...p, cadence: p.cadence || defaultCadence(p.status) }, now))
     .sort((a, b) => (b.recruitDue - a.recruitDue) || (b.due - a.due) || a.nextIn - b.nextIn);
 }
 
@@ -51,7 +62,7 @@ function withTiming(p, now) {
   const last = Date.parse(p.lastTouchAt || '');
   const since = Number.isFinite(last) ? Math.floor((now - last) / DAY) : 999;
   const nextIn = p.cadence - since;
-  return { ...p, since, nextIn, due: nextIn <= 0, quiet: since >= QUIET_DAYS, recruitDue: recruitDue(p, now) };
+  return { ...p, since, nextIn, due: nextIn <= 0, quiet: since >= Math.max(QUIET_DAYS, p.cadence + 30), recruitDue: recruitDue(p, now) };
 }
 
 // Full-time applications open in `recruitMonth`. Nudge during the month before and the month itself,

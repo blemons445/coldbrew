@@ -105,6 +105,8 @@ test('follow-up due after 3 days, then 7, then stops', () => {
   assert.equal(followUpDue(sent(20, { followUps: 1, lastTouchAt: new Date(now - 8 * 864e5).toISOString() }), now), true);
   assert.equal(followUpDue(sent(30, { followUps: 2 }), now), false);
   assert.equal(followUpDue(sent(10, { status: 'replied' }), now), false);
+  assert.equal(followUpDue(sent(45), now), false); // too old to chase
+  assert.equal(followUpDue(sent(5, { imported: true }), now), false); // history, not a to-do
 });
 
 test('thank-you notes are not punished for having no ask', () => {
@@ -167,16 +169,19 @@ test('network: repliers show up, check-ins come due on their cadence', () => {
   const now = Date.parse('2026-12-01T12:00:00Z');
   const ago = (d) => new Date(now - d * 864e5).toISOString();
   const log = [
-    { id: '1', name: 'Sarah Lee', company: 'Tanium', status: 'coffee', sentAt: ago(80), repliedAt: ago(50), channel: 'email' },
+    { id: '1', name: 'Sarah Lee', company: 'Tanium', status: 'coffee', sentAt: ago(120), repliedAt: ago(95), channel: 'email' },
+    { id: '4', name: 'Lee Park', company: 'Globex', status: 'accepted', sentAt: ago(40), channel: 'linkedin_note' },
     { id: '2', name: 'Mark Chen', company: 'Fabrikam', status: 'no_reply', sentAt: ago(20), channel: 'email' },
     { id: '3', name: 'Dana Ruiz', company: 'Contoso', status: 'replied', sentAt: ago(12), repliedAt: ago(10), channel: 'linkedin_msg' },
   ];
   const people = { [personKey('Dana Ruiz', 'Contoso')]: { cadence: 21, touches: [{ at: ago(2), kind: 'checkin' }] } };
   const net = buildNetwork(log, people, now);
-  assert.deepEqual(net.map((p) => p.name).sort(), ['Dana Ruiz', 'Sarah Lee']);
+  assert.deepEqual(net.map((p) => p.name).sort(), ['Dana Ruiz', 'Lee Park', 'Sarah Lee']);
+  assert.equal(net.find((p) => p.name === 'Lee Park').cadence, 180); // light tier
+  assert.equal(net.find((p) => p.name === 'Sarah Lee').cadence, 90); // had a chat
   const sarah = net.find((p) => p.name === 'Sarah Lee');
   assert.equal(sarah.due, true);
-  assert.equal(sarah.since, 50);
+  assert.equal(sarah.since, 95);
   const dana = net.find((p) => p.name === 'Dana Ruiz');
   assert.equal(dana.due, false);
   assert.equal(dana.nextIn, 19);
@@ -229,4 +234,28 @@ test('LinkedIn dates in all three export formats', () => {
   assert.equal(new Date(parseDate('2026-10-01 15:02:11 UTC')).toISOString(), '2026-10-01T15:02:11.000Z');
   assert.equal(new Date(parseDate('15 Sep 2026')).toISOString(), '2026-09-15T00:00:00.000Z');
   assert.equal(new Date(parseDate('11/1/26, 4:05 PM')).toISOString(), '2026-11-01T16:05:00.000Z');
+});
+
+test('"Something else" carries the sender\'s own words into the prompt', async () => {
+  const { setCustomGoal, GOALS } = await import('../src/grader.js');
+  const { systemPrompt } = await import('../src/ai.js');
+  setCustomGoal('ask if their team takes summer interns');
+  assert.match(systemPrompt({ channel: 'linkedin_note', goal: 'custom' }), /this message is for: ask if their team takes summer interns/);
+  setCustomGoal('');
+  assert.doesNotMatch(GOALS.custom.guide, /own words/);
+});
+
+test('"would love to connect" as a note closer costs points, but not "connect you with"', async () => {
+  const { analyze, CONNECT_CLOSER, lastSentence } = await import('../src/grader.js');
+  const base = 'Hey Nicholas, I liked your post on hand-written content and have been relying less on AI with my posts.';
+  const a = analyze(base + ' Would love to connect and follow your page.', { channel: 'linkedin_note' });
+  const b = analyze(base + ' Do you still draft posts by hand?', { channel: 'linkedin_note' });
+  const ask = (r) => r.categories.find((c) => c.key === 'ask');
+  assert.ok(ask(a).notes.some((n) => /would love to connect/.test(n.text)));
+  assert.ok(!ask(b).notes.some((n) => /would love to connect/.test(n.text)));
+  assert.ok(CONNECT_CLOSER.test(lastSentence("Thanks! Let's connect.")));
+  assert.ok(!CONNECT_CLOSER.test(lastSentence('Happy to connect you with my manager.')));
+  // Only connection notes; a LinkedIn message can say it.
+  const m = analyze(base + ' Would love to connect.', { channel: 'linkedin_msg' });
+  assert.ok(!ask(m).notes.some((n) => /would love to connect/.test(n.text)));
 });
