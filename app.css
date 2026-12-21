@@ -1,3 +1,4 @@
+/* Design rule (Bruce): no colored accent stripes on the side of cards or boxes. It reads as AI-made. */
 @font-face { font-family: 'Manrope'; src: url('fonts/manrope.woff2') format('woff2'); font-weight: 200 800; font-display: swap; }
 :root {
   --bg: #f6eee3; --surface: #fffbf5; --surface-2: #efe3d2; --text: #2e1b10; --muted: #6f5a48; --line: #e3d4c0;
@@ -389,7 +390,7 @@ button.big { padding: 13px 16px; font-size: 15px; font-weight: 800; border-radiu
 .mustfail ul { margin: 4px 0 0; padding-left: 18px; display: flex; flex-direction: column; gap: 3px; }
 .mustfail q, .claimpop q { font-style: italic; }
 ol.fixes { list-style: none; counter-reset: fx; }
-.fixes .better { display: block; margin-top: 5px; padding: 6px 8px; border-left: 3px solid var(--good); background: var(--surface); border-radius: 6px; }
+.fixes .better { display: block; margin-top: 5px; padding: 6px 8px; background: var(--surface); border-radius: 6px; }
 .council { margin-top: 10px; }
 .council .op { border-top: 1px solid var(--line); padding-top: 6px; margin-top: 6px; font-size: 12.5px; }
 .council .op p { margin: 2px 0; }
@@ -554,7 +555,7 @@ body.popup .findit, body.panel .findit { right: 12px; bottom: 12px; padding: 8px
 .tact .tlearn { font-size: 11px; text-align: right; }
 
 /* Quick connect: the drawer's fast path on LinkedIn. Your reason, one note, copy, you click Connect. */
-.qc { margin: 8px 0 12px; display: grid; gap: 8px; border-left: 3px solid var(--band-on); }
+.qc { margin: 8px 0 12px; display: grid; gap: 8px; }
 .qc .qch { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
 .qc label { font-weight: 700; font-size: 13px; }
 .qc textarea { width: 100%; }
