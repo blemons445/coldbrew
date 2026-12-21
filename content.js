@@ -64,7 +64,12 @@
       const mod = await page();
       const fn = { grabFromPage: mod.grabFromPage, insertIntoPage: mod.insertIntoPage, readChat: mod.readChat, grabResearch: mod.grabResearch, pageContext: mod.pageContext, grabPost: mod.grabPost }[d.call];
       if (!fn) throw new Error('Unknown call');
-      port.postMessage({ id: d.id, result: fn(...(d.args || [])) });
+      let result = fn(...(d.args || []));
+      // The chat may live in LinkedIn's inner frame, out of this script's sight. Ask for every frame.
+      if (d.call === 'readChat' && !(result && result.ok)) {
+        try { const r = await api.runtime.sendMessage({ og: 'readChatFrames' }); if (r && (r.ok || !result)) result = r; } catch { /* keep the top-frame answer */ }
+      }
+      port.postMessage({ id: d.id, result });
     } catch (err) {
       port.postMessage({ id: d.id, error: String(err && err.message || err) });
     }

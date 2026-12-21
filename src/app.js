@@ -392,7 +392,7 @@ fields.forEach((f) => $('#' + f).addEventListener('input', () => { onInput(); sa
 // LinkedIn can put its chat inside a frame of its own, so read every frame of the tab and keep the one that has
 // the conversation. Still only reading the page you have open.
 async function readChatAllFrames() {
-  if (!ext.scripting || !ext.tabs) return null;
+  if (isPanel || !ext.scripting || !ext.tabs) return null; // the drawer asks the page, which checks every frame
   const [tab] = await ext.tabs.query({ active: true, currentWindow: true });
   if (!tab || !/^https:\/\/www\.linkedin\.com\//.test(tab.url || '')) return null;
   const res = await ext.scripting.executeScript({ target: { tabId: tab.id, allFrames: true }, func: readChat });

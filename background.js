@@ -42,3 +42,19 @@ api.runtime.onInstalled?.addListener(async () => {
     for (const t of tabs) api.scripting.executeScript({ target: { tabId: t.id, allFrames: true }, files: ['linkedin-watch.js'] }).catch(() => {});
   } catch { /* no access yet; the next page load picks it up */ }
 });
+
+// LinkedIn now draws its chats inside an inner frame. The drawer only talks to the top of the page,
+// so when it can't see the chat there, it asks here, and this reads the open chat in every LinkedIn
+// frame of that one tab. Read-only: it never clicks or types.
+api.runtime.onMessage.addListener((m, sender, sendResponse) => {
+  if (!m || m.og !== 'readChatFrames' || !sender.tab || !api.scripting) return undefined;
+  api.scripting.executeScript({
+    target: { tabId: sender.tab.id, allFrames: true },
+    func: (u) => (/(^|\.)linkedin\.com$/.test(location.hostname) ? import(u).then((mod) => mod.readChat()) : null),
+    args: [api.runtime.getURL('src/page.js')],
+  }).then((res) => {
+    const all = (res || []).map((r) => r && r.result).filter(Boolean);
+    sendResponse(all.filter((r) => r.ok).sort((a, x) => x.convo.length - a.convo.length)[0] || all[0] || null);
+  }).catch((e) => sendResponse({ ok: false, reason: String((e && e.message) || e) }));
+  return true;
+});
