@@ -6,6 +6,13 @@ Newest first. Each version has a short store version (paste into the Firefox add
 
 ### Short version for the stores
 
+- New: Quick connect in the LinkedIn drawer (Alt+G). On a profile or a post, say what caught your eye, get one connection note under the limit, copy it, then click Connect and paste.
+- New: Quick reply. In a LinkedIn chat, say what you want to say and get one short reply to paste and send yourself.
+- New: the drawer can sit on the left side, so LinkedIn's chats stay in view.
+- Fixed: a note under 200 characters is no longer flagged as too long. Coldbrew measures length itself.
+- Fixed: one invite is no longer logged twice.
+- Today: a Skip link on cards that ask you something. Skip and Not worth it never change what Coldbrew suggests.
+- Write: Research comes first, and the Recipient box folds away once the page tells Coldbrew who it is. Log: Export CSV is at the top.
 - Fixed: Today no longer lists sign-offs ("best of luck", "reach out anytime") or chats you already booked as waiting on you. When it isn't sure, it asks you instead of guessing, and learns from your answer.
 - New: Help me reply. In a LinkedIn chat, one click reads the conversation and writes replies in your tone. You copy, paste and send.
 - New: set your tone once (humor, formality, warmth, directness, length), and every grade and draft follows it.
@@ -25,6 +32,14 @@ Newest first. Each version has a short store version (paste into the Firefox add
 ### Everything in this version
 
 **New**
+- Quick connect (LinkedIn drawer): your reason leads, Coldbrew writes one note from verified facts on the page, with a character count and a fact check. Try another writes a different take. Works on profiles, and on a post you highlight. Coldbrew never clicks Connect or types on LinkedIn.
+- Quick reply (LinkedIn drawer): reads only the chat you have open, your gist leads, one reply under 110 words. You paste and send.
+- Drawer swap button: moves Coldbrew to the left side of LinkedIn and back.
+- Grade: the note length is measured by code, and an AI length fail is dropped when the note is within the limit.
+- Log as sent fills in the invite the send watcher already logged, instead of adding a second one (same first name within 30 minutes).
+- Today: Skip on cards that ask whether a message needs a reply. Skip and Not worth it teach nothing.
+- Write step 2: Research is first; Recipient folds after a grab. Log: Export CSV at the top. Settings: a Ctrl + zoom tip for bigger text.
+- Tour and Find it: a soft glow instead of a ring, button names in bold gold, and long pages jump straight to the spot.
 - Where did you find Coldbrew? An optional last card in the tour. Each answer opens a one-question Google Form with that answer filled in; you press Submit there. No email or name is collected, and Coldbrew sends nothing. Explained in the privacy policy.
 - Help me reply (Write tab): reads the LinkedIn conversation you have open, sets up a reply, and writes versions if an AI is set up. Coldbrew still never sends.
 - Your tone (Settings › You): five one-tap questions, set once. A pasted writing sample wins where they disagree. Picking no humor drops the Funny version.
